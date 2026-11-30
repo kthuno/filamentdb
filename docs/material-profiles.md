@@ -43,7 +43,7 @@ Automated tests cover exact variant matching, unknown materials, NULL flow ratio
 
 ## Designer and print profiles
 
-On **QR labels → Print via USB/Bluetooth**, select a spool and open its design.
+In **Inventory**, choose the **QR-code icon** on an individual spool to open its design.
 The native label uses the exact manufacturer/material guide match when present;
 unmatched materials and failed lookups retain saved spool temperatures. Missing
 flow/drying values remain unknown. The default build plate is Textured PEI (or
@@ -52,8 +52,8 @@ content in the graphical designer without changing spool metadata.
 
 The selected-spool template previews use the same profile defaults. Lookups
 are lazy, cached by manufacturer/material and limited to four concurrent
-requests. Search, material/manufacturer filters and 12-card pages apply to the
-native spool overview, including archived rolls; they do not affect A4 selection.
+requests. Use Inventory filters to find current or archived spools; these filters
+do not affect A4 selection on the QR labels page.
 
 The former Label images gallery, its separate guide-selection controls and its
 SVG/browser-image print workflow have been removed. PNG/JSON export remains

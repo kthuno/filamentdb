@@ -1,4 +1,4 @@
-import { t, th, getLocale } from './i18n.js';
+import { t, th, tn, getLocale } from './i18n.js';
 import { $, esc, request } from './core.js';
 
 let materialTypeRecords=[];
@@ -16,7 +16,7 @@ async function loadMaterialTypeAdmin() {
   const records=await request('/api/material-types?details=1');
   if(version!==materialTypeVersion)return;
   materialTypeRecords=records;
-  $('#material-type-list').innerHTML=records.map((item,index)=>`<article class="admin-material-row"><div><strong>${esc(item.name)}</strong><p>${th('admin.material_usage',{spools:item.spool_count,projects:item.project_count})}</p></div><div class="admin-material-actions"><button type="button" data-material-edit="${index}" ${item.in_use ? `disabled title="${th('admin.material_in_use')}"` : ''}>${th('ui.omdoeb_f917d1')}</button><button type="button" class="danger" data-material-delete="${index}" ${item.in_use ? `disabled title="${th('admin.material_in_use')}"` : ''}>${th('ui.slet_b9f4c0')}</button></div></article>`).join('') || `<p>${th('admin.material_empty')}</p>`;
+  $('#material-type-list').innerHTML=records.map((item,index)=>`<article class="knowledge-category-item"><div class="knowledge-category-tile" title="${th('admin.material_usage',{spools:item.spool_count,projects:item.project_count})}"><span>${esc(item.name)}</span><small${item.spool_count > 0 ? ' class="has-count"' : ''}>${tn('admin.one_spool','admin.many_spools',item.spool_count,true)}</small></div><div class="knowledge-category-actions"><button type="button" data-material-edit="${index}" ${item.in_use ? `disabled title="${th('admin.material_in_use')}"` : ''}>${th('ui.omdoeb_f917d1')}</button><button type="button" class="danger" data-material-delete="${index}" ${item.in_use ? `disabled title="${th('admin.material_in_use')}"` : ''}>${th('ui.slet_b9f4c0')}</button></div></article>`).join('') || `<p>${th('admin.material_empty')}</p>`;
 }
 let databaseBackend=null;
 async function loadVersionInfo() {

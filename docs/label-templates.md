@@ -4,8 +4,7 @@
 
 Use **QR labels → Label templates → Show template settings** to import one
 Phomymo-compatible JSON template for each supported size. Templates are used
-in **Print via USB/Bluetooth → Open print and design**. The existing Label
-images and A4 workflows keep their own layouts.
+through the **QR-code icon** on a spool in **Inventory**. The A4 workflow keeps its own layout.
 
 | Label size (width × height) | Native raster | Complete example |
 |---|---|---|
@@ -29,7 +28,7 @@ The M220 is nominally 203 DPI. Width and height are not interchangeable.
 4. Choose **Save template to database**. Only this size's shared template is
    replaced; inventory and individual saved labels are unchanged. Conflicts
    leave the edited document open for review rather than overwriting newer work.
-5. Open a spool in Print via USB/Bluetooth. Its instantiated template opens in
+5. Open a spool using its QR-code icon in Inventory. Its instantiated template opens in
    the same graphical designer; edit and print without changing the shared
    template. **Save design in browser** saves only this spool and size.
 
@@ -71,7 +70,7 @@ configuration uses the built-in spool design.
 
 Each size has an independent working draft in the editor. Switching sizes
 selects that size's template/default or its current draft; it does not stretch
-one template into another format. **Apply template** resets the selected size
+one template into another format. **Reset to template** resets the selected size
 from its configured template and current spool data. Without a custom template,
 this action is named **Spool design**.
 

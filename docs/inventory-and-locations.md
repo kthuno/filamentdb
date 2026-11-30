@@ -58,7 +58,7 @@ API: `GET/POST /api/locations` and `PUT/DELETE /api/locations/{id}`. Locations h
 - **Add more:** Reuse product information from an existing card. Enter quantity, price per roll, and purchase date. Remaining weight starts at the original filament weight. Opening date, notes, location, and active slot are not copied.
 - **Active spools:** Edit a spool and choose an AMS 2 Pro location/slot, or enter another active printer slot, such as an external spool. An empty field means inventory. Each active slot has one occupant; clear the old spool's active slot before replacing it. Multiple rolls cannot be created in one active slot. An exhausted spool leaves active slots automatically but retains its physical location; restored weight reactivates its AMS 2 Pro slot automatically.
 - **Quick consumption:** Use an active spool's button or **Record consumption** above the inventory. Active spools appear first. The browser remembers the last-used spool and suggests it if filament remains; otherwise it suggests an active spool. The grams field receives focus and Enter saves. Enter slicer grams including any waste you want counted.
-- **QR and direct links:** Open the QR labels page and find the individual spool in Print via USB/Bluetooth. Download or print its label. Scanning opens consumption recording for that spool; nothing is recorded before submission. Labels use permanent random IDs that are never reused after deletion. Existing spools receive IDs automatically at startup.
+- **QR and direct links:** Choose the QR-code icon on the individual spool in Inventory (expand grouped cards first). Download or print its label. Scanning opens consumption recording for that spool; nothing is recorded before submission. Labels use permanent random IDs that are never reused after deletion. Existing spools receive IDs automatically at startup.
 
 Open the app through its permanent network address, such as `https://filament.example.com`, before creating labels. Your phone must reach the address and trust its DNS/HTTPS setup. Links created on `localhost` work only on the device opening them. Reprint labels after changing domains. QR generation is local and sends no data to external services.
 
@@ -70,11 +70,11 @@ The bundled QR generator comes from [Project Nayuki](https://www.nayuki.io/page/
 
 ## Phomemo M220 labels
 
-The native spool list has local search, material/manufacturer filters and pages
-of 12 individual spools, including archived ones. A4 selection is independent.
-
-Open **QR labels → Print via USB/Bluetooth**, find the spool and choose
-**Open print and design**. Design and print directly, or export PNG/JSON from
+Open **Inventory**, find the spool and choose its **QR-code icon** to open
+**Print and design**. Expand grouped cards to select the individual spool.
+Inventory filters also provide access to archived spools. The QR labels page
+retains A4 printing and shared template settings; its former Print via
+USB/Bluetooth section has been removed. Design and print directly, or export PNG/JSON from
 the same dialog. Select a label size of 40 × 30, 60 × 40 or 70 × 80 mm. Shared
 templates can be edited in **Label templates**; individual edits affect only
 the chosen spool and size. Scanning its permanent QR link never records

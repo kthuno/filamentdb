@@ -59,12 +59,35 @@ test('identical rolls share one card with summed weight and individual edit butt
   assert.match(cards,/× 2 spoler/);
   assert.match(cards,/data-edit="1"/);
   assert.match(cards,/data-edit="2"/);
+  assert.match(cards,/data-spool-label="1"/);
+  assert.match(cards,/data-spool-label="2"/);
   assert.doesNotMatch(cards,/Spole #|aria-label="(?:Redigér spole|QR-label til spole) [12]"/);
   nodes.get('#stock-filter').value = 'low';
   vm.runInContext('inventoryState.spools[0].remaining = 100; render()',context);
   assert.doesNotMatch(nodes.get('#cards').innerHTML,/× 2 spoler/);
   assert.match(nodes.get('#cards').innerHTML,/data-edit="1"/);
   assert.doesNotMatch(nodes.get('#cards').innerHTML,/data-edit="2"/);
+  nodes.get('#stock-filter').value = '';
+});
+
+test('in-use filter selects active nonempty rolls before grouping and combines with material', () => {
+  context.records = [
+    {id:1,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,active_slot:'AMS 1'},
+    {id:2,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,active_slot:''},
+    {id:3,name:'Empty',material:'PLA Basic',weight:1000,remaining:0,active_slot:'AMS 2'},
+    {id:4,name:'PETG',material:'PETG Basic',weight:1000,remaining:500,active_slot:'External'},
+  ];
+  for (const selector of ['#search','#material-filter','#archive-filter','#sort']) nodes.get(selector).value = '';
+  nodes.get('#stock-filter').value = 'in-use';
+  vm.runInContext('inventoryState.spools = records; renderInventory()', context);
+  assert.match(nodes.get('#cards').innerHTML, /data-edit="1"/);
+  assert.match(nodes.get('#cards').innerHTML, /data-edit="4"/);
+  assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="[23]"/);
+  nodes.get('#material-filter').value = 'PLA Basic';
+  vm.runInContext('renderInventory()', context);
+  assert.match(nodes.get('#cards').innerHTML, /data-edit="1"/);
+  assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="[234]"/);
+  nodes.get('#material-filter').value = '';
   nodes.get('#stock-filter').value = '';
 });
 

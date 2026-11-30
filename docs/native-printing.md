@@ -2,8 +2,9 @@
 
 [Back to README](../README.md) · [QR labels](inventory-and-locations.md#phomemo-m220-labels)
 
-Open **QR labels**, expand **Print via USB/Bluetooth**, then choose a spool's
-**Open print and design** action.
+Open **Inventory** and choose the **QR-code icon** on an individual spool to
+open **Print and design**. For grouped cards, expand the group first and use
+the icon on the specific spool.
 This native dialog uses the spool's permanent link and current label-profile
 values. It does not change inventory, spool metadata, consumption, or print
 records. Classic A4 browser printing and PNG/JSON export from the designer
@@ -11,17 +12,16 @@ remain available.
 
 ## Find a spool
 
-The QR labels page owns all label workflows. Inventory cards no longer have a
-label button, and the former single-spool label dialog has been removed.
-**Print via USB/Bluetooth**, **QR labels on A4**, and **Label templates** expand
-and collapse independently. The native spool overview includes current, empty
-and archived rolls as individual records, with 12 cards per page.
+Native label printing starts from the individual spool in **Inventory**. Use
+inventory search, material and stock filters to find it; archived spools are
+available through the archive filter. Each icon opens that spool's permanent
+identity, rather than a combined label for the whole group.
 
-Local search matches name, material, manufacturer, color/color code, product ID,
-location/active slot and spool number. Multiple search terms combine; search
-ignores case and supports Danish characters. Material/manufacturer filters
-combine with search and reset the spool overview's page number. A4 selection
-and inventory filters remain independent.
+The **QR labels** page contains the independently collapsible **QR labels on
+A4** and **Label templates** workflows. A4 selection remains independent of
+inventory filters. The former **Print via USB/Bluetooth** spool section and its
+separate filters have been removed; USB/Bluetooth printing remains available
+inside the spool's designer dialog.
 
 Manufacturer/material profiles load only for an opened native spool or a
 selected template preview. Lookups are cached and limited to four concurrent
@@ -32,6 +32,13 @@ labels keep manual overrides while unedited variables refresh from current
 spool data. See [size-specific templates](label-templates.md).
 
 ## Design and preview
+
+Choose **Template and label size** at the top of the dialog, above the printer
+connection and designer. The selector shows each size with its shared template
+name, or **Default layout** when no template is configured. **Reset to template**
+reapplies the selected template; switching sizes retains working edits for each
+size during the dialog session. This choice is available without opening the
+advanced settings.
 
 Native designs use the selected size and its configured JSON template. The
 last selected size is remembered; otherwise an available template is preferred
@@ -56,7 +63,7 @@ renderers that do not understand it will use their normal square QR finders.
 The earlier supplied Phomymo example files and the obsolete embedded example
 layout have been removed. Import compatibility is covered by synthetic
 text/image/shape/QR test designs. Existing saved designs remain unchanged;
-use **Spool design** (or **Apply template** for a configured size), then
+use **Spool design** (or **Reset to template** for a configured size), then
 **Save design in browser** to apply that design explicitly to a saved label.
 
 The default editor is the locally bundled Phomymo graphical designer: select,
@@ -94,7 +101,7 @@ and one of the three preset sizes. Import preserves original content, element
 IDs, positions and embedded image data, including the original QR payload.
 Check that payload before printing an imported reference. Import unresolved
 variable templates through Label templates rather than this concrete-design
-import action. **Apply template** rebuilds the current size using its template;
+import action. **Reset to template** rebuilds the current size using its template;
 **Spool design** is the fallback action when no template is configured. Each
 size has an independent working draft, so size changes select the appropriate
 template/default or restore that size's edits. Enlarge a QR field if density

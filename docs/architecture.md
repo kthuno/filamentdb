@@ -32,7 +32,7 @@ The frontend uses JavaScript ES modules with explicit imports/exports, without T
 | `inventory.js` | Inventory cards, material overview, filters, and spool form |
 | `dashboard.js` | Inventory overview, active spools, and statistics |
 | `consumption.js` | Individual consumption, history, and history filters |
-| `labels.js`, `label-list-model.js` | Central QR workspace, local native-spool filters, bounded pages, lazy shared profiles and A4 selection |
+| `labels.js`, `label-list-model.js` | A4 selection, inventory entry to native label designs, and lazy shared profiles; `label-list-model.js` provides pure spool search helpers |
 | `label-design.js`, `label-style.js`, `label-renderer.js`, `label-raster.js` | Native editable Phomymo v3 designs, rendering and pure monochrome raster conversion |
 | `printer-definitions.js`, `printer-protocol-m220.js`, `printer-transport.js`, `printer-bluetooth.js`, `printer-usb.js`, `print-jobs.js` | Isolated M220 protocol, browser USB/BLE transports, copies, cancellation and write timeouts |
 | `label-templates.js`, `label-template-settings.js` | Per-size template validation, literal variables, revision-aware saved designs and selected-spool preview UI |
@@ -53,7 +53,7 @@ Frontend tests use Node's module loader and isolated DOM fixtures. `--experiment
 - [Development and testing](development.md)
 - [Language files](localization.md)
 
-The Administration route (`#admin`) owns browser-local language settings and shared build plate/category management, and remains below the scrollable primary navigation. Label generation remains on the QR labels page.
+The Administration route (`#admin`) owns browser-local language settings and shared build plate/category management, and remains below the scrollable primary navigation. Native label design and printing open from each individual inventory spool’s QR-code icon. A4 labels and shared templates remain on the QR labels page.
 
 The `#build-plates` route redirects to `#admin/build-plates`; `#admin/categories` opens category management. Administration loads build plate and category data independently so a failure in one does not prevent the other sections from working. `loadKnowledgeCategories()` refreshes both the article filters and the management list without fetching article/print records; category mutation errors are shown in Administration. The lessons overview retains read-only category counts and filter buttons, and article/project dialogs retain their category/build plate selectors.
 

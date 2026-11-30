@@ -34,6 +34,9 @@ test('material administration escapes names, shows usage, and refuses editing us
   const ui=await setup(),html=ui.nodes.get('#material-type-list').innerHTML;
   assert.match(html,/&lt;Custom&gt;/);assert.doesNotMatch(html,/<Custom>/);
   assert.match(html,/Spoler: 2 · Projekter: 1/);
+  assert.match(html,/<small class="has-count">2 spoler<\/small>/);
+  assert.match(html,/<small>0 spoler<\/small>/);
+  assert.match(html,/class="knowledge-category-item"/);
   assert.match(html,/data-material-edit="1" disabled/);
   await ui.nodes.get('#material-type-list').onclick(click('[data-material-edit]','materialEdit',1));
   assert.equal(ui.nodes.get('#material-type-name').value,'');
