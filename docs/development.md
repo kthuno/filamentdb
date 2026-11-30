@@ -52,8 +52,10 @@ Checks are named `Python 3.11`, `Python 3.13`, `Python 3.15`, `Python lint`,
 image and verifies dependency imports and API startup using an isolated container
 with temporary data, no published ports, and no network access. It does not test
 a connection to MySQL.
-The workflow has read-only repository access, no deployment step, and no
-production secrets. Actions are pinned to full commit hashes; Dependabot proposes
+Test jobs have read-only repository access. After successful main-branch CI,
+the release job uses contents-write access to publish a new VERSION with generated
+release notes; existing releases are skipped. There is no deployment step or
+production secret. See [release setup](repository-settings.md#release-tags). Actions are pinned to full commit hashes; Dependabot proposes
 weekly updates for Actions, Python dependencies, and the Docker base image.
 The Ruff version is pinned in CI and should be updated there explicitly.
 See [Contributing](../CONTRIBUTING.md) for the contribution workflow.

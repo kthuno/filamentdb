@@ -40,15 +40,29 @@ administrative authority.
 
 ## Release tags
 
-Create an active tag ruleset targeting `v*` that restricts tag creation, updates,
-and deletion. Allow only the repository administrator role to bypass this
-ruleset for release management. Do not grant ordinary contributors or automation
-permission to replace release tags. Publish `v1.0.0` only after CI is green.
+Keep an active tag ruleset targeting `v*` that restricts tag **updates and
+deletions**, with the repository administrator role as the only bypass actor.
+To enable automated releases, edit **Settings → Rules → Rulesets → Protect
+release tags** and turn off **Restrict creations**. Leave **Restrict updates**
+and **Restrict deletions** enabled. This is a required one-time administrator
+action: repository files cannot change the active ruleset. It allows tokens
+with contents-write access to create new release tags, while existing tags
+remain protected. Do not give the release workflow a ruleset bypass or a
+personal access token.
+
+The `Publish release` job runs only on pushes to `main`, after every CI check
+succeeds. It reads `VERSION`, creates `v<version>` at the tested commit, and
+publishes a GitHub release with automatically generated notes. Existing releases
+are skipped, and existing tags pointing elsewhere are never replaced. Include a
+new VERSION in a PR when it should produce a release; a merge without a version
+change does not produce another release. Failed jobs can be rerun after fixing
+repository permissions. Publishing does not deploy the application.
 
 ## Actions and security
 
 Use GitHub-hosted runners. Set the default workflow token to read-only and disable
-Actions creating or approving pull requests. Require approval for workflow runs
+Actions creating or approving pull requests. Only the main-branch release job
+requests `contents: write`; all test jobs retain read-only access. Require approval for workflow runs
 from all external contributors before running their code. Allow the official
 Actions used by CI; their versions are pinned to full commit hashes.
 
