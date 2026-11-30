@@ -1,10 +1,9 @@
 import { t, th } from './i18n.js';
-import { $, compareLocations, esc, number, request } from './core.js';
+import { $, compareLocations, esc, request } from './core.js';
 import { inventoryState } from './inventory-data.js';
 import qrcodegen from './vendor/qrcodegen.js';
 import { openNativeLabelPrinter } from './label-print-dialog.js';
 import { initLabelTemplateSettings, refreshLabelTemplateSpools } from './label-template-settings.js';
-import { filterLabelSpools, labelListPage } from './label-list-model.js';
 import { isBambuBrand } from './label-style.js';
 // QR label rendering, selection and print lifecycle.
 function spoolLink(spool) {
@@ -43,26 +42,11 @@ function labelProfileDefaults(spool,profile) {
     drying:drying ? `${profileRange(drying.temperature_c,'°C')}/${profileRange(drying.hours,'h')}` : '',
   };
 }
-let nativeListVersion=0,nativeOpenVersion=0;
+let nativeOpenVersion=0;
 let labelEntries=new Map();
-let nativePage=0;
 const labelProfileCache=new Map();
 let labelProfileActive=0;
 const labelProfileWaiters=[];
-function labelFilters() {
-  return {search:$('#label-search').value,material:$('#label-material-filter').value,manufacturer:$('#label-manufacturer-filter').value};
-}
-function filteredLabelEntries() {
-  return filterLabelSpools([...labelEntries.values()].map(entry=>entry.spool),labelFilters()).map(spool=>labelEntries.get(spool.id));
-}
-function updateLabelFilterOptions() {
-  for(const [id,field,key] of [['label-material-filter','material','ui.alle_materialer_4b987d'],['label-manufacturer-filter','manufacturer','labels.all_manufacturers']]) {
-    const select=$('#'+id),current=select.value;
-    const values=[...new Set([...labelEntries.values()].map(entry=>entry.spool[field]).filter(Boolean))].sort();
-    select.innerHTML=`<option value="">${th(key)}</option>`+values.map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('');
-    select.value=values.includes(current)?current:'';
-  }
-}
 function syncLabelEntries() {
   const spools=[...inventoryState.spools].sort(compareLocations);
   if(spools.length===labelEntries.size && spools.every(spool=>labelEntries.get(spool.id)?.spool===spool))return false;
@@ -72,7 +56,7 @@ function syncLabelEntries() {
     if(old?.spool===spool)return [spool.id,old];
     return [spool.id,{spool,options:labelProfileDefaults(spool,null),profile:null,profileState:'loading',profilePromise:null}];
   }));
-  ++nativeListVersion;updateLabelFilterOptions();return true;
+  return true;
 }
 async function fetchLabelProfile(spool) {
   if(!isBambuBrand(spool.manufacturer))return null;
@@ -96,66 +80,24 @@ function ensureLabelProfile(entry) {
   })();
   return entry.profilePromise;
 }
-function labelProfileStatus(entry) {
-  return entry.profileState==='failed'?t('labels.profile_error'):entry.profileState==='found'?t('labels.profile_found',{material:entry.profile.material}):entry.profileState==='missing'?t('labels.no_profile'):t('labels.loading_profile');
+async function openInventoryLabel(id) {
+  syncLabelEntries();
+  const entry=labelEntries.get(id);if(!entry)return;
+  const attempt=++nativeOpenVersion;
+  await ensureLabelProfile(entry);
+  if(attempt!==nativeOpenVersion || inventoryState.spools.find(spool=>spool.id===id)!==entry.spool)return;
+  const {nozzle,bed,flow,drying}=entry.options;
+  return openNativeLabelPrinter(entry.spool,spoolLink(entry.spool),{nozzle,bed,flow,drying});
 }
-function labelPagination(prefix,page) {
-  $('#'+prefix+'-count').textContent=t('labels.page_summary',{count:page.total,total:labelEntries.size,page:page.index+1,pages:page.pages});
-  $('#'+prefix+'-previous').disabled=page.index===0;
-  $('#'+prefix+'-next').disabled=page.index+1>=page.pages;
-}
-function nativeSpoolCard(entry) {
-  const spool=entry.spool;
-  const color=/^#[0-9a-f]{6}$/i.test(spool.color_hex)?spool.color_hex:'#bd93f9';
-  const weight=Math.max(0,Number(spool.weight)||0),remaining=Math.max(0,Math.min(weight,Number(spool.remaining)||0));
-  const percent=weight?Math.round(remaining/weight*100):0;
-  const location=spool.active_slot || spool.location || t('ui.ingen_placering_96a4dd');
-  const printIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg>';
-  return `<article class="native-spool-card" data-native-spool="${spool.id}" style="--spool:${color};--spool-glow:${color}24">
-    <div class="native-spool-art"><div class="native-spool-labels"><span class="native-spool-type">${esc(spool.material)}</span><span class="native-spool-id">#${esc(spool.id)}</span></div>
-      <div class="native-spool-illustration" aria-hidden="true"><div class="spool${spool.transparency==='transparent'?' transparent-spool':''}"></div></div></div>
-    <div class="manufacturer">${esc(spool.manufacturer)}</div><h3>${esc(spool.name)}</h3>
-    <div class="native-spool-color"><span class="swatch" style="background:${color}" aria-hidden="true"></span><span>${esc(spool.color || (spool.transparency==='transparent'?t('ui.klar_79aac7'):t('ui.ingen_farve_angivet_930385')))}</span>${spool.transparency==='transparent'?`<span class="native-spool-transparent">${th('ui.transparent_c8a1fe')}</span>`:''}</div>
-    ${spool.product_id?`<p class="native-spool-product">${th('ui.produkt_id_ed128a',{p0:esc(spool.product_id)})}</p>`:''}
-    <div class="native-spool-location" title="${esc(location)}"><span aria-hidden="true">⌖</span><span>${esc(location)}</span></div>
-    ${spool.archived?`<span class="native-spool-archived">${th('labels.archived')}</span>`:''}
-    <div class="native-spool-footer"><div class="native-spool-weight"><span><b>${number(remaining)} g</b><small>${th('ui.g_1b1ff7',{p17:number(weight)})}</small></span><span>${th('ui.tilbage_312c7e',{p19:percent})}</span></div>
-    <div class="bar" aria-hidden="true"><span style="width:${percent}%;${percent<20?'background:var(--orange,#ffb86c)':''}"></span></div>
-    <p data-native-spool-status role="status"></p><button type="button" class="primary" data-open-native="${spool.id}">${printIcon}<span>${th('labels.native_edit_print')}</span></button></div></article>`;
-}
-function renderNativeLabelList() {
-  ++nativeListVersion;const page=labelListPage(filteredLabelEntries(),nativePage);nativePage=page.index;
-  labelPagination('native-labels',page);
-  $('#native-label-list').innerHTML=page.records.length?page.records.map(nativeSpoolCard).join(''):`<p>${th('labels.no_matches')}</p>`;
-}
-async function openNativeSpool(event) {
-  const button=event.target.closest('[data-open-native]');if(!button || button.disabled)return;
-  const entry=labelEntries.get(Number(button.dataset.openNative));if(!entry)return;
-  const version=nativeListVersion,attempt=++nativeOpenVersion,status=button.closest('[data-native-spool]').querySelector('[data-native-spool-status]');
-  button.disabled=true;status.textContent=t('labels.loading_profile');
-  try {
-    await ensureLabelProfile(entry);
-    if(attempt!==nativeOpenVersion || version!==nativeListVersion || $('#native-labels-panel').hidden || $('#qr-labels-view').hidden)return;
-    status.textContent=labelProfileStatus(entry);
-    const {nozzle,bed,flow,drying}=entry.options;
-    return await openNativeLabelPrinter(entry.spool,spoolLink(entry.spool),{nozzle,bed,flow,drying});
-  } finally {button.disabled=false;status.textContent=labelProfileStatus(entry);}
-}
-function updateLabelMatchCount() {$('#label-filter-summary').textContent=t('labels.filter_summary',{count:filteredLabelEntries().length,total:labelEntries.size});}
 async function refreshLabels() {
   if($('#qr-labels-view').hidden!==false)return;
-  const changed=syncLabelEntries();updateLabelMatchCount();
+  const changed=syncLabelEntries();
   await refreshLabelTemplateSpools();
   if(!changed)return;
-  if($('#native-labels-panel').hidden===false)renderNativeLabelList();
   if($('#all-labels-panel').hidden===false) {
     const selected=new Set(selectedLabelIds);labelRecords=[...labelEntries.values()].map(entry=>entry.spool);
     selectedLabelIds=new Set(labelRecords.filter(spool=>selected.has(spool.id)).map(spool=>spool.id));renderLabelChoices();
   }
-}
-async function applyLabelFilters() {
-  syncLabelEntries();nativePage=0;updateLabelMatchCount();
-  if($('#native-labels-panel').hidden===false)renderNativeLabelList();
 }
 function labelPages(records, selectable=false) {
   const pages = [];
@@ -217,11 +159,6 @@ function toggleAllLabels() {
   }
   setLabelToggle($('#all-labels-open'),expanded,'labels.a4_generate','labels.a4_hide');
 }
-function toggleNativeLabels() {
-  const panel=$('#native-labels-panel'),expanded=panel.hidden!==false;panel.hidden=!expanded;
-  setLabelToggle($('#native-labels-open'),expanded,'labels.native_show','labels.native_hide');
-  if(expanded){syncLabelEntries();updateLabelMatchCount();renderNativeLabelList();}else ++nativeListVersion;
-}
 function prepareLabelPrinting() {
   $('#selected-labels-pages').dataset.printActive=String(!$('#qr-labels-view').hidden && !$('#all-labels-panel').hidden && !$('#native-label-dialog').open);
 }
@@ -230,14 +167,6 @@ function initLabels() {
     syncLabelEntries();const entry=labelEntries.get(spool.id);await ensureLabelProfile(entry);
     const {nozzle,bed,flow,drying}=entry.options;return {nozzle,bed,flow,drying};
   }});
-  $('#native-labels-open').onclick=toggleNativeLabels;$('#native-label-list').onclick=openNativeSpool;
-  for(const id of ['label-search','label-material-filter','label-manufacturer-filter'])$('#'+id).oninput=applyLabelFilters;
-  $('#label-filters-reset').onclick=()=>{
-    for(const id of ['label-search','label-material-filter','label-manufacturer-filter'])$('#'+id).value='';
-    return applyLabelFilters();
-  };
-  $('#native-labels-previous').onclick=()=>{nativePage--;renderNativeLabelList();};
-  $('#native-labels-next').onclick=()=>{nativePage++;renderNativeLabelList();};
   $('#all-labels-pages').onchange=event=>{
     const checkbox=event.target.closest('[data-label-spool]');if(!checkbox)return;
     const id=Number(checkbox.dataset.labelSpool);if(!labelRecords.some(spool=>spool.id===id))return;
@@ -250,4 +179,4 @@ function initLabels() {
   window.addEventListener('afterprint',()=>{$('#selected-labels-pages').dataset.printActive='false';});
   $('#all-labels-print').onclick=()=>{if($('#all-labels-print').disabled)return;prepareLabelPrinting();window.print();};
 }
-export { initLabels, refreshLabels };
+export { initLabels, refreshLabels, openInventoryLabel };

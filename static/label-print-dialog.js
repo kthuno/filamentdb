@@ -16,8 +16,8 @@ function nativeKey(key) { return 'native.'+key; }
 function nativeInput(name,type='number',attributes='') {
   return `<label>${th(nativeKey(name))}<input data-native-field="${name}" type="${type}" ${attributes}></label>`;
 }
-function nativeSelect(name,options) {
-  return `<label>${th(nativeKey(name))}<select data-native-field="${name}">${options.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('')}</select></label>`;
+function nativeSelect(name,options,labelKey=nativeKey(name)) {
+  return `<label>${th(labelKey)}<select data-native-field="${name}">${options.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('')}</select></label>`;
 }
 function nativeButton(action,key=action,attributes='') { return `<button type="button" data-native-action="${action}" ${attributes}>${th(nativeKey(key))}</button>`; }
 
@@ -47,13 +47,22 @@ class NativePrintDialog {
     if(session!==this.session)return;this.templateFetchError=templateLoadError;
     this.loadSizeDesign(Object.hasOwn(PRINT_PRESETS,options.size)?options.size:preferredLabelSize());
     if(templateLoadError)this.templateProblem=templateLoadError;
+    const templateOptions=Object.keys(PRINT_PRESETS).map(size=>{
+      let name=t('native.default_template');
+      try {name=readLabelTemplate(size)?.design.name || name;}catch {}
+      return [size,t('native.template_option',{size:size.replace('x',' × '),name})];
+    });
     const content=`<div class="modal-heading"><h2 id="native-print-title">${th('native.title')}</h2>${nativeButton('close','close','class="icon-button"')}</div>
       <p>${th('native.help')}</p><p>${th('native.local_help')}</p>
+      <fieldset class="native-template-picker"><legend>${th('native.template_picker')}</legend>
+      <p>${th('native.template_picker_help')}</p><div class="native-template-choice">
+      ${nativeSelect('size',templateOptions,'native.template_choice')}
+      ${nativeButton('reset')}</div><p data-native-template-status role="status" aria-live="polite"></p></fieldset>
       <div class="native-printer-bar">${nativeSelect('transport',[['bluetooth','Bluetooth'],['usb','USB']])}${nativeButton('connect')}${nativeButton('disconnect')}
       <p data-native-status role="status" aria-live="polite"></p></div>
-      <p data-native-support role="status"></p><p data-native-template-status role="status"></p><p data-native-error role="alert"></p>
+      <p data-native-support role="status"></p><p data-native-error role="alert"></p>
       ${designerFrameHTML()}<details class="native-advanced-editor"><summary>${th('designer.advanced')}</summary><div class="native-print-workspace"><section class="native-design-settings"><fieldset data-native-editor><legend>${th('native.design')}</legend>
-      ${nativeInput('name','text','maxlength="200"')}${nativeSelect('size',Object.keys(PRINT_PRESETS).map(key=>[key,key.replace('x',' × ')+' mm']))}
+      ${nativeInput('name','text','maxlength="200"')}
       ${nativeSelect('dither',[['threshold',t('native.threshold')],['floyd-steinberg','Floyd–Steinberg'],['atkinson','Atkinson'],['ordered',t('native.ordered')]])}
       <label>${th('native.element')}<select data-native-elements></select></label><div data-native-inspector></div>
       <div class="native-editor-actions">${nativeButton('add-text')}${nativeButton('add-shape')}${nativeButton('add-qr')}
@@ -64,7 +73,7 @@ class NativePrintDialog {
       ${nativeInput('copies','number','min="1" max="99" step="1"')}${nativeInput('density','number','min="1" max="8" step="1"')}${nativeInput('feed','number','min="0" max="255" step="1"')}
       </div></fieldset><p>${th('native.transfer_help')}</p>
       <div class="native-editor-actions"><label class="native-file-button">${th('native.import')}<input type="file" data-native-import accept=".json,application/json"></label>
-      ${nativeButton('save')}${nativeButton('reset')}${nativeButton('json')}${nativeButton('png')}</div>
+      ${nativeButton('save')}${nativeButton('json')}${nativeButton('png')}</div>
       <div class="modal-actions">${nativeButton('cancel')}${nativeButton('print','print','class="primary"')}</div>`;
     this.root.querySelector('#native-label-content').innerHTML=content;
     this.find('transport').value=printerSupport('bluetooth') && !printerSupport('usb')?'usb':'bluetooth';
@@ -166,6 +175,7 @@ class NativePrintDialog {
     if(this.designer)this.designer.frame.inert=Boolean(this.jobs.busy||this.connecting||this.designerSyncing);
     const busy=this.jobs.busy,locked=busy||this.connecting||this.designerSyncing,connected=Boolean(this.transport?.connected);
     this.root.querySelector('[data-native-editor]').disabled=locked;this.root.querySelector('[data-native-settings]').disabled=locked;
+    this.find('size').disabled=locked;
     this.find('transport').disabled=locked||connected;
     const reason=printerSupport(this.find('transport').value);
     this.root.querySelector('[data-native-support]').textContent=reason?t(nativeKey('error_'+reason)):t('native.select_m220');
