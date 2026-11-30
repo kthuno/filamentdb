@@ -3,7 +3,7 @@ import { initI18n, initLanguagePicker, translateDocument, t, th } from './i18n.j
 import { configureAppActions } from './actions.js';
 import { initConsumption, renderUsageHistory, updateUsageFilterOptions } from './consumption.js';
 import { $, esc, notify, request } from './core.js';
-import { initDashboard, renderDashboard, renderUsageStatistics, updateUsageStatisticsYears } from './dashboard.js';
+import { initDashboard, renderOngoingPrints, renderDashboard, renderUsageStatistics, updateUsageStatisticsYears } from './dashboard.js';
 import { initFiles, loadFileArchive } from './files.js';
 import { edit, handleSpoolLink, initInventory, populateMaterialTypes, renderInventory, resetSpoolLink } from './inventory.js';
 import { fetchInventory, fetchUsage, inventoryState } from './inventory-data.js';
@@ -72,6 +72,7 @@ async function load() {
   await handleSpoolLink();
 }
 function renderUsage() {
+  renderOngoingPrints();
   updateUsageStatisticsYears();
   renderUsageStatistics();
   updateUsageFilterOptions();

@@ -527,3 +527,12 @@ dialog:modal{overflow:auto;overscroll-behavior:contain}
 .native-template-choice>label{display:flex;flex-direction:column;gap:8px;flex:1;min-width:min(100%,240px);font-size:12px;color:var(--muted)}
 .native-template-choice select{width:100%;min-height:44px;font-size:14px}
 .native-template-choice button{min-height:44px;color:var(--purple)}
+
+.ongoing-print{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.ongoing-print:last-child{border-bottom:0}
+.ongoing-print>div{min-width:0;overflow-wrap:anywhere}
+.ongoing-print strong{margin-right:10px}
+.ongoing-print p{font-size:12px;margin-bottom:0}
+.ongoing-print button{flex-shrink:0;color:var(--purple)}
+#ongoing-prints-count{color:var(--muted);font-size:12px}
+@media(max-width:600px){.ongoing-print{align-items:flex-start;flex-direction:column}.ongoing-print button{align-self:flex-end}}
