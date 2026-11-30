@@ -26,7 +26,7 @@ See [Getting started](docs/getting-started.md) for configuration and browser app
 | [Label templates and variables](docs/label-templates.md) | Design shared templates visually, use spool variables, and import/export size-specific JSON |
 | [Prints and consumption](docs/prints-and-consumption.md) | Print records, individual consumption, waste, history, and statistics |
 | [Projects and shopping](docs/projects-and-shopping.md) | 3MF projects, build plates, filament requirements, and shopping lists |
-| [File archive](docs/file-archive.md) | Uploads, estimates, images, and print history per file |
+| [File archive](docs/file-archive.md) | Uploads, estimates, images, print history, and [opening in Bambu Studio on macOS](docs/file-archive.md#open-in-bambu-studio-on-macos) |
 | [Lessons learned](docs/lessons-learned.md) | Articles, categories, tags, and print sources |
 | [AI suggestions](docs/ai-suggestions.md) | OpenAI configuration and approval of suggestions from print notes |
 
