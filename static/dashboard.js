@@ -4,7 +4,7 @@ import { $, compareLocationNames, esc, formatPrintTime, number } from './core.js
 import { summarizeMaterials } from './inventory.js';
 import { inventoryState, usageState } from './inventory-data.js';
 import { PrintEditor } from './prints.js';
-import { summarizeUsage, usageDate } from './usage-model.js';
+import { groupUsage, summarizeUsage, usageDate } from './usage-model.js';
 // Dashboard inventory summary and consumption statistics.
 function activeSpoolCard(spool) {
   const color = /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
@@ -37,7 +37,21 @@ function updateUsageStatisticsYears() {
   picker.value = years.includes(selected) ? selected : '';
 }
 
+function renderOngoingPrints() {
+  const prints=groupUsage(usageState.entries).filter(group=>group.project && !group.waste && group.entry.print_status==='in_progress');
+  $('#ongoing-prints-count').textContent=String(prints.length);
+  $('#ongoing-prints').innerHTML=prints.map(({entry,grams,items})=>`<article class="ongoing-print"><div><strong>${esc(entry.project_name)}</strong><span class="print-status in-progress">${th('ui.igangvaerende_11ccd3')}</span><p>${th('dashboard.ongoing_details',{date:esc(entry.print_date),spools:items.length,grams:number(grams),duration:esc(formatPrintTime(entry.duration_minutes))})}</p></div><button type="button" data-open-ongoing-print="${entry.print_id}" aria-label="${th('ui.rediger_print_584172',{p1:esc(entry.project_name)})}">${th('dashboard.open_print')}</button></article>`).join('') || `<p>${th('dashboard.no_ongoing_prints')}</p>`;
+}
+
 function initDashboard() {
+  $('#ongoing-prints').onclick=async event=>{
+    const button=event.target.closest('[data-open-ongoing-print]');
+    if(!button || button.disabled)return;
+    button.disabled=true;$('#dashboard-error').textContent='';
+    try {await PrintEditor.open(Number(button.dataset.openOngoingPrint));}
+    catch(error){$('#dashboard-error').textContent=error.message;}
+    finally {button.disabled=false;}
+  };
   $('#dashboard-add').onclick = () => edit();
   $('#dashboard-print').onclick = async () => {
     $('#dashboard-error').textContent = '';
@@ -61,4 +75,4 @@ function renderDashboard() {
   $('#low').textContent = inventoryState.spools.filter(s => s.remaining > 0 && s.remaining/s.weight < .2).length;
 }
 
-export { initDashboard, renderDashboard, renderUsageStatistics, updateUsageStatisticsYears };
+export { renderOngoingPrints, initDashboard, renderDashboard, renderUsageStatistics, updateUsageStatisticsYears };

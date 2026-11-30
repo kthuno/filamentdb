@@ -63,3 +63,13 @@ Prints follow their entered date; individual consumption follows its UTC recordi
 - [File archive and images](file-archive.md)
 - [Projects and shopping](projects-and-shopping.md)
 - [Lessons learned](lessons-learned.md)
+
+## Ongoing prints on the dashboard
+
+The Dashboard lists prints with status **In progress**, once per print even
+when several spools are used. Each entry shows its date, spool count, total
+filament weight and recorded print time (unknown time remains unknown).
+**Open print** opens the existing print editor to review or update the record.
+Pending, completed and failed prints are excluded. The list is independent of
+the consumption statistics year filter and refreshes when usage is loaded or a
+print is saved/deleted. An empty list displays **No ongoing prints**.
