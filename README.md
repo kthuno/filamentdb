@@ -80,3 +80,7 @@ commercial use. See LICENSE for the full terms and warranty disclaimer.
 Third-party components retain their own licenses. In particular,
 [the bundled QR code generator](static/vendor/qrcodegen.js) by Project Nayuki
 remains MIT-licensed; its license notice must be preserved.
+
+GitHub releases are published automatically after successful main-branch CI when
+`VERSION` identifies a new release. See [release setup](docs/repository-settings.md#release-tags).
+Deployment remains a separate manual operation.
