@@ -48,3 +48,19 @@ SQLite and MySQL migrate automatically with optional `prints.archive_file_id` an
 
 - [Upcoming projects](projects-and-shopping.md)
 - [Database and original-file backups](backup.md)
+
+## Open in Bambu Studio on macOS
+
+Choose **Open in Bambu Studio** on an archive card or in its details dialog.
+The link uses the installed macOS application's `bambustudioopen://` handler
+with an encoded absolute URL to the original 3MF download. The browser may ask
+to open Bambu Studio, and Bambu Studio may ask to allow this download source.
+Bambu Studio must be installed on the Mac where the browser is running and must
+be able to reach the same Filament DB address with a trusted certificate.
+
+This opens a downloaded copy; it does not save archive edits, update the source
+file, start a print or write changes back from Bambu Studio. Use **Download** if
+the application is unavailable or the handoff does not work. The link targets
+macOS; Windows and Linux protocol handlers are not covered. No additional
+server process, port, secret, browser extension or infrastructure is required.
+The actual application handoff and file import require manual verification.

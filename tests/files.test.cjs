@@ -8,7 +8,7 @@ function node(selector) {
   if (!nodes.has(selector)) nodes.set(selector,{value:'',dataset:{},hidden:false,addEventListener(){},classList:{toggle(){}},setAttribute(){},removeAttribute(){},reset(){},showModal(){this.open=true;},close(){this.open=false;}});
   return nodes.get(selector);
 }
-const context = vm.createContext({Intl,URL,window:{location:{hash:''},addEventListener(){}},document:{querySelector:node,querySelectorAll:()=>[]},confirm:()=>true});
+const context = vm.createContext({Intl,URL,window:{location:{hash:'',href:'https://filament.example/#files'},addEventListener(){}},document:{querySelector:node,querySelectorAll:()=>[]},confirm:()=>true});
 const {loadFrontend} = require('./frontend-loader.cjs');
 before(async () => { await loadFrontend(context); });
 context.fixture = {
@@ -49,6 +49,7 @@ test('file details show all plates, unknown estimates, notes and project referen
   assert.match(html,/Ikke angivet/);
   assert.equal(node('#file-note').value,'Brim\n<my notes>');
   assert.equal(node('#file-download').href,'/api/files/7/download');
+  assert.equal(node('#file-open-bambu').href,'bambustudioopen://https%3A%2F%2Ffilament.example%2Fapi%2Ffiles%2F7%2Fdownload');
   assert.match(node('#file-projects').innerHTML,/data-linked-project="42"/);
   assert.match(node('#file-projects').innerHTML,/&lt;Project&gt;/);
   assert.equal(node('#file-dialog').open,true);
@@ -280,4 +281,17 @@ test('archive thumbnails use local images and follow the selected print plate wi
     assert.equal(node('#file-preview-image').hidden,false);
     assert.equal(node('#file-preview-empty').hidden,true);
   } finally { context.request=originalRequest; }
+});
+
+test('Bambu Studio handoff encodes the original same-origin URL and leaves archive state unchanged', () => {
+  context.window.location.href='https://filament.example:8443/#files/7';
+  const url=vm.runInContext('bambuStudioUrl(7)',context);
+  assert.equal(decodeURIComponent(url.slice('bambustudioopen://'.length)),'https://filament.example:8443/api/files/7/download');
+  vm.runInContext('archivedFiles=[fixture]; renderFileArchive()',context);
+  assert.ok(node('#files-list').innerHTML.includes('href="'+url+'"'));
+  assert.match(node('#files-list').innerHTML,/Åbn i Bambu Studio/);
+  assert.equal(context.fixture.filename,'Test æ.3mf');
+  context.window.location.href='http://127.0.0.1:49173/#files';
+  assert.equal(vm.runInContext('bambuStudioUrl(7)',context),'bambustudioopen://http%3A%2F%2F127.0.0.1%3A49173%2Fapi%2Ffiles%2F7%2Fdownload');
+  context.window.location.href='https://filament.example/#files';
 });

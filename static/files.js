@@ -8,11 +8,15 @@ let editingArchiveFile = null;
 let archiveBusy = false;
 let archiveEstimateDraft = {};
 let archiveEstimatePlateIndex = 0;
+function bambuStudioUrl(id) {
+  const download=new URL(`/api/files/${id}/download`,window.location.href);
+  return 'bambustudioopen://'+encodeURIComponent(download.href);
+}
 function renderFileArchive() {
   const query = $('#file-search').value.trim().toLocaleLowerCase('da');
   const filtered = archivedFiles.filter(file => [file.name,file.filename,file.note].join(' ').toLocaleLowerCase('da').includes(query));
   $('#files-status').textContent = t("ui.af_filer_9c04c6", {p0: filtered.length, p1: archivedFiles.length});
-  $('#files-list').innerHTML = filtered.map(file => `<article class="file-card" tabindex="0" data-edit-file="${file.id}" aria-label="${th("ui.rediger_4d69d1", {p1: esc(file.name)})}"><div class="file-card-icon" aria-hidden="true"><img class="file-card-thumbnail" src="/api/files/${file.id}/image" alt="" loading="lazy" decoding="async"><svg viewBox="0 0 24 24" fill="none" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></div><div class="file-card-content"><span class="ams-model">${th("ui.3mf_mb_4774a2", {p3: number(file.size_bytes/1024/1024)})}</span><h2>${esc(file.name)}</h2><p>${esc(file.filename)}</p><span class="file-print-status${file.print_count ? ' file-has-prints' : ''}">${file.print_count ? th("ui.printregistreringer_senest_c99c29", {p0: file.print_count, p1: esc(file.last_print_date)}) : th("ui.ingen_printregistreringer_6617aa")}</span><small>${th("ui.tilknyttede_projekter_af8bc0", {p8: file.project_count})}</small><div class="file-actions"><button type="button" data-file-project="${file.id}">${th("ui.opret_projekt_ac3392")}</button><button type="button" class="danger" data-delete-file="${file.id}">${th("ui.slet_b9f4c0")}</button><a class="file-source-link file-card-download" href="/api/files/${file.id}/download" download>${th("ui.download_8b8d3a")}</a></div></div></article>`).join('') || `<p>${archivedFiles.length ? th("ui.ingen_filer_matcher_soegningen_f512bb") : th("ui.ingen_filer_endnu_upload_en_eller_flere_3mf_file_fa49d4")}</p>`;
+  $('#files-list').innerHTML = filtered.map(file => `<article class="file-card" tabindex="0" data-edit-file="${file.id}" aria-label="${th("ui.rediger_4d69d1", {p1: esc(file.name)})}"><div class="file-card-icon" aria-hidden="true"><img class="file-card-thumbnail" src="/api/files/${file.id}/image" alt="" loading="lazy" decoding="async"><svg viewBox="0 0 24 24" fill="none" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></div><div class="file-card-content"><span class="ams-model">${th("ui.3mf_mb_4774a2", {p3: number(file.size_bytes/1024/1024)})}</span><h2>${esc(file.name)}</h2><p>${esc(file.filename)}</p><span class="file-print-status${file.print_count ? ' file-has-prints' : ''}">${file.print_count ? th("ui.printregistreringer_senest_c99c29", {p0: file.print_count, p1: esc(file.last_print_date)}) : th("ui.ingen_printregistreringer_6617aa")}</span><small>${th("ui.tilknyttede_projekter_af8bc0", {p8: file.project_count})}</small><div class="file-actions"><button type="button" data-file-project="${file.id}">${th("ui.opret_projekt_ac3392")}</button><button type="button" class="danger" data-delete-file="${file.id}">${th("ui.slet_b9f4c0")}</button><div class="file-download-actions"><a class="file-source-link" href="${esc(bambuStudioUrl(file.id))}" title="${th('files.bambu_help')}">${th('files.open_bambu')}</a><a class="file-source-link file-card-download" href="/api/files/${file.id}/download" download>${th("ui.download_8b8d3a")}</a></div></div></div></article>`).join('') || `<p>${archivedFiles.length ? th("ui.ingen_filer_matcher_soegningen_f512bb") : th("ui.ingen_filer_endnu_upload_en_eller_flere_3mf_file_fa49d4")}</p>`;
 }
 async function loadFileArchive({openLinkedFile=true}={}) {
   $('#files-error').textContent = '';
@@ -76,6 +80,7 @@ async function openArchiveFile(id) {
   $('#file-name').value = file.name;
   $('#file-note').value = file.note;
   $('#file-filename').textContent = t("ui.mb_6e81d8", {p0: file.filename, p1: number(file.size_bytes/1024/1024)});
+  $('#file-open-bambu').href=bambuStudioUrl(file.id);
   $('#file-download').href = `/api/files/${file.id}/download`;
   $('#file-metadata').innerHTML = archiveMetadataHtml(file);
   $('#file-projects').innerHTML = file.projects.map(project => `<p><button type="button" data-linked-project="${project.id}">${esc(project.name)}</button> · ${project.print_id == null ? th("ui.kommende_projekt_3ecda5") : th("ui.registreret_som_print_1981d2")}</p>`).join('') || `<p>${th("ui.ingen_tilknyttede_projekter_endnu_dfccc0")}</p>`;
