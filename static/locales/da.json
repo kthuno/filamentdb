@@ -100,7 +100,7 @@
     "api.openai_kraever_organisationsverificering_for_den_a6869f": "OpenAI kræver organisationsverificering for den valgte model. Åbn OpenAI Settings → Organization → General, og vælg Verify Organization. Efter verificering kan der gå op til 15 minutter, før adgangen virker.",
     "api.openai_kunne_ikke_finde_den_konfigurerede_model__1e2597": "OpenAI kunne ikke finde den konfigurerede model (HTTP 404). Kontrollér OPENAI_MODEL og API-projektets modeladgang.",
     "api.openai_melder_utilstraekkelig_api_kvote_http_429_ec361f": "OpenAI melder utilstrækkelig API-kvote (HTTP 429). Kontrollér API-saldo og projektets forbrugsgrænser.",
-    "api.openai_model_maa_ikke_indeholde_mellemrum_eller__b84389": "OPENAI_MODEL må ikke indeholde mellemrum eller linjeskift.",
+    "api.openai_model_maa_ikke_indeholde_mellemrum_eller__b84389": "OPENAI_MODEL indeholder ugyldige tegn.",
     "api.openai_returnerede_et_ugyldigt_svar_ingen_artike_394605": "OpenAI returnerede et ugyldigt svar. Ingen artikel er gemt.",
     "api.opret_en_kategori_under_erfaringer_foer_du_gener_3d58bd": "Opret en kategori under Erfaringer, før du genererer et forslag.",
     "api.opret_flere_spoler_uden_aktiv_plads_og_aktiver_d_e09327": "Opret flere spoler uden aktiv plads, og aktivér dem enkeltvis bagefter.",
@@ -176,7 +176,7 @@
     "api.ukendte_felter_i_formularen_6f9f4b": "Ukendte felter i formularen.",
     "api.uploaden_blev_afbrudt_proev_igen_0f34b3": "Uploaden blev afbrudt. Prøv igen.",
     "api.vaelg_afventer_igangvaerende_gennemfoert_eller_f_3d7976": "Vælg afventer, igangværende, gennemført eller fejlet som printstatus.",
-    "api.vaelg_boks_ams_ht_eller_ams_2_pro_fca36c": "Vælg boks, AMS HT eller AMS 2 Pro.",
+    "api.vaelg_boks_ams_ht_eller_ams_2_pro_fca36c": "Vælg boks, reol, AMS HT eller AMS 2 Pro.",
     "api.vaelg_daekkende_eller_transparent_farve_9361e3": "Vælg dækkende eller transparent farve.",
     "api.vaelg_en_3mf_fil_paa_hoejst_30_mb_c3cc0f": "Vælg en 3MF-fil på højst 30 MB.",
     "api.vaelg_en_eksisterende_arkivfil_c135e7": "Vælg en eksisterende arkivfil.",
@@ -427,7 +427,7 @@
     "ui.fyld_499cf1": "Fyld",
     "ui.fysiske_spoler_989ff6": "Fysiske spoler",
     "ui.g_1b1ff7": " / {p17} g",
-    "ui.g_400a06": "#{p1} · {p2} · {p3} · {p4} · {p5} g · {p6}",
+    "ui.g_400a06": "{p2} · {p3} · {p4} · {p5} g · {p6}",
     "ui.g_5f8d76": "{p2}{p3} · {p4} · {p5} g",
     "ui.g_bc1299": "{p2} · {p3} g",
     "ui.g_behov_g_paa_lager_a42589": "{p0} g behov · {p1} g på lager",
@@ -1266,6 +1266,12 @@
     "api.printer_sync_location": "Vælg en AMS-lokation fra Lager.",
     "api.printer_sync_capacity": "AMS-enhedens slots passer ikke til lokationen.",
     "api.printer_sync_selection": "Vælg mindst én farveændring.",
-    "printer.sync.material_warning": "Materialebetegnelser er forskellige. Kontrollér, at det er samme fysiske spole."
+    "printer.sync.material_warning": "Materialebetegnelser er forskellige. Kontrollér, at det er samme fysiske spole.",
+    "locations.no_search_matches": "Ingen spoler matcher søgningen.",
+    "locations.no_numbered_slots": "Ingen placeringer med faste slots.",
+    "locations.shelf": "Reol",
+    "locations.shelf_empty": "Reolen er tom.",
+    "api.shelf_change_kind": "Flyt spolerne fra reolen, før typen ændres.",
+    "api.location_requires_slots": "Vælg en placering med slots."
   }
 }

@@ -60,9 +60,15 @@ test('search preserves current selection and stale-content errors keep the dialo
   const {context,node,requests}=await fixture();
   await vm.runInContext('openLocationContents(5,1)',context);
   assert.equal(node('#location-content-spool').value,'1');
+  node('#location-content-search').value='box PETG';
+  node('#location-content-search').oninput();
+  assert.match(node('#location-content-spool').innerHTML, /Replacement/);
+  assert.match(node('#location-content-spool').innerHTML, /Current/);
   node('#location-content-search').value='does not match';
   node('#location-content-search').oninput();
   assert.equal(node('#location-content-spool').value,'1');
+  assert.doesNotMatch(node('#location-content-spool').innerHTML, /Replacement/);
+  assert.match(node('#location-content-results').textContent, /Ingen spoler matcher/);
   assert.equal(node('#location-content-save').disabled,true);
   node('#location-content-spool').value='';
   node('#location-content-spool').onchange();

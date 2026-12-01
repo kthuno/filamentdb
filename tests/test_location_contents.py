@@ -127,3 +127,53 @@ class LocationContentsTest(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.assign(self.ams, 1, self.second, self.first)
         self.assertEqual([self.spool(self.first), self.spool(self.second)], before)
+
+    def test_shelf_accepts_multiple_spools_and_preserves_legacy_locations(self):
+        from src.filaments import save_filament
+        from src.locations import save_location
+
+        with database.connect() as conn:
+            conn.execute("ALTER TABLE locations RENAME TO current_locations")
+            conn.execute("""CREATE TABLE locations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                kind TEXT NOT NULL CHECK(kind IN ('box', 'ams_ht', 'ams_2_pro')))""")
+            conn.execute("INSERT INTO locations SELECT * FROM current_locations")
+            conn.execute("DROP TABLE current_locations")
+        database.initialize()
+        database.initialize()
+        with database.connect() as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT kind FROM locations WHERE id=?", (self.ams,)
+                ).fetchone()["kind"],
+                "ams_2_pro",
+            )
+            save_location(conn, {"name": "Shelf", "kind": "shelf"})
+            shelf = conn.execute(
+                "SELECT id FROM locations WHERE name='Shelf'"
+            ).fetchone()["id"]
+            save_filament(
+                conn,
+                {
+                    "name": "Synthetic spool",
+                    "manufacturer": "Test",
+                    "material": "PLA",
+                    "weight": 1000,
+                    "remaining": 500,
+                    "price": 0,
+                    "diameter": 1.75,
+                    "nozzle_temp": 0,
+                    "bed_temp": 0,
+                    "color_hex": "#123456",
+                    "location_id": shelf,
+                    "quantity": 2,
+                },
+            )
+            rows = conn.execute(
+                "SELECT * FROM filaments WHERE location_id=?", (shelf,)
+            ).fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertEqual({row["location_slot"] for row in rows}, {None})
+            self.assertEqual(len({row["label_token"] for row in rows}), 2)
+            with self.assertRaises(ValueError):
+                save_location(conn, {"name": "Shelf", "kind": "box"}, shelf)

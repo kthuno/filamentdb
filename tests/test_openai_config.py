@@ -39,6 +39,7 @@ class OpenAIConfigurationTest(unittest.TestCase):
         for key, model in (
             ("private\\nkey", "test"),
             ("private-key", "bad model"),
+            ("private-key", "gpt-5-mini%"),
             ("private\x01key", "test"),
         ):
             key = key.replace("\\n", "\n")

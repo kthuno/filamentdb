@@ -59,8 +59,8 @@ test('job text is escaped, progress accessible, AMS empty and single slot suppor
   assert.match(output.detail,/&lt;script&gt;/);
   assert.doesNotMatch(output.detail,/<script>/);
   assert.match(output.detail,/<progress max="100" value="64" aria-label=/);
-  assert.match(output.detail,/printer-reel is-empty/);
-  assert.equal((output.detail.match(/class="printer-slot"/g)||[]).length,3);
+  assert.match(output.detail,/ams-reel ams-reel-empty/);
+  assert.equal((output.detail.match(/class="ams-slot printer-slot\b/g)||[]).length,3);
   assert.match(output.summary,/href="#printer"/);
   assert.doesNotMatch(output.summary,/unsafe/);
 });

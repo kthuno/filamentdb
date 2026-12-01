@@ -100,7 +100,7 @@
     "api.openai_kraever_organisationsverificering_for_den_a6869f": "OpenAI requires organization verification for the selected model. Open OpenAI Settings → Organization → General and select Verify Organization. Access may take up to 15 minutes to work after verification.",
     "api.openai_kunne_ikke_finde_den_konfigurerede_model__1e2597": "OpenAI could not find the configured model (HTTP 404). Check OPENAI_MODEL and the API project's model access.",
     "api.openai_melder_utilstraekkelig_api_kvote_http_429_ec361f": "OpenAI reports insufficient API quota (HTTP 429). Check your API balance and project usage limits.",
-    "api.openai_model_maa_ikke_indeholde_mellemrum_eller__b84389": "OPENAI_MODEL must not contain spaces or line breaks.",
+    "api.openai_model_maa_ikke_indeholde_mellemrum_eller__b84389": "OPENAI_MODEL contains invalid characters.",
     "api.openai_returnerede_et_ugyldigt_svar_ingen_artike_394605": "OpenAI returned an invalid response. No article has been saved.",
     "api.opret_en_kategori_under_erfaringer_foer_du_gener_3d58bd": "Create a category under Lessons learned before generating a suggestion.",
     "api.opret_flere_spoler_uden_aktiv_plads_og_aktiver_d_e09327": "Create multiple spools without an active slot, then activate them individually.",
@@ -176,7 +176,7 @@
     "api.ukendte_felter_i_formularen_6f9f4b": "Unknown form fields.",
     "api.uploaden_blev_afbrudt_proev_igen_0f34b3": "The upload was interrupted. Try again.",
     "api.vaelg_afventer_igangvaerende_gennemfoert_eller_f_3d7976": "Choose pending, in progress, completed, or failed as print status.",
-    "api.vaelg_boks_ams_ht_eller_ams_2_pro_fca36c": "Choose box, AMS HT, or AMS 2 Pro.",
+    "api.vaelg_boks_ams_ht_eller_ams_2_pro_fca36c": "Choose a box, shelf, AMS HT or AMS 2 Pro.",
     "api.vaelg_daekkende_eller_transparent_farve_9361e3": "Choose opaque or transparent color.",
     "api.vaelg_en_3mf_fil_paa_hoejst_30_mb_c3cc0f": "Choose a 3MF file of at most 30 MB.",
     "api.vaelg_en_eksisterende_arkivfil_c135e7": "Choose an existing archive file.",
@@ -427,7 +427,7 @@
     "ui.fyld_499cf1": "Infill",
     "ui.fysiske_spoler_989ff6": "Physical spools",
     "ui.g_1b1ff7": " / {p17} g",
-    "ui.g_400a06": "#{p1} · {p2} · {p3} · {p4} · {p5} g · {p6}",
+    "ui.g_400a06": "{p2} · {p3} · {p4} · {p5} g · {p6}",
     "ui.g_5f8d76": "{p2}{p3} · {p4} · {p5} g",
     "ui.g_bc1299": "{p2} · {p3} g",
     "ui.g_behov_g_paa_lager_a42589": "{p0} g required · {p1} g in stock",
@@ -1266,6 +1266,12 @@
     "api.printer_sync_location": "Choose an AMS inventory location.",
     "api.printer_sync_capacity": "The AMS slots do not fit the location.",
     "api.printer_sync_selection": "Select at least one color change.",
-    "printer.sync.material_warning": "Material names differ. Verify that this is the same physical spool."
+    "printer.sync.material_warning": "Material names differ. Verify that this is the same physical spool.",
+    "locations.no_search_matches": "No spools match your search.",
+    "locations.no_numbered_slots": "No locations with fixed slots.",
+    "locations.shelf": "Shelf",
+    "locations.shelf_empty": "The shelf is empty.",
+    "api.shelf_change_kind": "Move the spools off the shelf before changing its type.",
+    "api.location_requires_slots": "Choose a location with slots."
   }
 }

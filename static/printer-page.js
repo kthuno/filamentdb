@@ -55,7 +55,7 @@ function printerMarkup(data, failed = false) {
   const numericProgress = typeof job.progress_percent === 'number' && Number.isFinite(job.progress_percent);
   const percent = numericProgress ? Math.max(0, Math.min(100, job.progress_percent)) : null;
   const metric = (label, content, icon) => `<div class="printer-metric"><span>${icon ? printerIcon(icon) : ''}${th(label)}</span><strong>${content}</strong></div>`;
-  const jobHtml = `<section class="printer-section"><h3>${th('printer.current_job')}</h3><h2 class="printer-job-name">${esc(job.name || t('printer.no_job'))}</h2><div class="printer-progress-heading">${badge}<strong>${value(percent, ' %')}</strong></div>${percent === null ? '' : `<progress max="100" value="${percent}" aria-label="${th('printer.progress')}">${percent}%</progress>`}<div class="printer-metrics">${metric('printer.remaining', job.remaining_minutes == null ? missing() : esc(formatPrintTime(job.remaining_minutes)), 'time')}${metric('printer.layers', `${value(job.current_layer)} / ${value(job.total_layers)}`, 'layers')}</div></section>`;
+  const jobHtml = `<section class="printer-section"><h3>${th('printer.current_job')}</h3><h2 class="printer-job-name">${esc(job.name || t('printer.no_job'))}</h2><div class="printer-progress-heading"><span>${th('printer.progress')}</span><strong>${value(percent, ' %')}</strong></div>${percent === null ? '' : `<progress max="100" value="${percent}" aria-label="${th('printer.progress')}">${percent}%</progress>`}<div class="printer-metrics">${metric('printer.remaining', job.remaining_minutes == null ? missing() : esc(formatPrintTime(job.remaining_minutes)), 'time')}${metric('printer.layers', `${value(job.current_layer)} / ${value(job.total_layers)}`, 'layers')}</div></section>`;
   const temps = ['nozzle','bed','chamber'].map(key => {
     const item = temperature[key] || {};
     return metric('printer.' + key, `${value(item.current, '°C')}${item.target == null ? '' : `<small>${th('printer.target')} ${value(item.target, '°C')}</small>`}`, key);
@@ -64,7 +64,20 @@ function printerMarkup(data, failed = false) {
     const color = /^#[0-9a-f]{6}$/i.test(slot.color) ? slot.color : '#a4a8bd';
     const label = slot.occupied === false ? t('printer.empty') : slot.material || t('printer.unknown_slot');
     const id = /^\d+$/.test(String(slot.id)) ? Number(slot.id) + 1 : slot.id;
-    return `<article class="printer-slot"><span class="printer-reel${slot.occupied === false ? ' is-empty' : ''}" style="--filament:${color}" aria-hidden="true"></span><strong class="printer-slot-label">${th('printer.slot', {id:esc(id)})}</strong><span>${esc(label)}</span>${slot.description && slot.description !== slot.material ? `<span>${esc(slot.description)}</span>` : ''}<small>${slot.remaining_percent == null ? missing() : `≈ ${value(slot.remaining_percent, ' %')}`}</small></article>`;
+    const empty = slot.occupied === false;
+    const loaded = slot.occupied === true;
+    const remaining = loaded && Number.isFinite(slot.remaining_percent)
+      ? Math.max(0, Math.min(100, slot.remaining_percent)) : null;
+    const state = empty ? th('printer.empty') : loaded ? th('ui.i_brug_460df7') : th('printer.unknown_slot');
+    const description = !empty && slot.description !== slot.material ? slot.description : '';
+    return `<article class="ams-slot printer-slot${empty ? ' ams-slot-vacant' : ''}" style="--filament:${color}">
+      <div class="ams-slot-top"><span>${th('printer.slot', {id:esc(id)})}</span><span class="ams-slot-state${loaded ? '' : ' printer-slot-muted'}">${state}</span></div>
+      <span class="ams-reel${empty || !loaded ? ' ams-reel-empty' : ''}" aria-hidden="true"></span>
+      <strong class="ams-slot-name">${esc(label)}</strong>
+      ${description ? `<span class="ams-slot-detail">${esc(description)}</span>` : ''}
+      <span class="ams-slot-weight">${remaining === null ? missing() : `≈ ${value(remaining, ' %')}`}</span>
+      <span class="ams-slot-bar" aria-hidden="true"><span style="width:${remaining ?? 0}%"></span></span>
+    </article>`;
   }).join('')}</div></section>`).join('') || `<section class="printer-section"><p>${th('printer.no_ams')}</p></section>`;
   let stamp = t('printer.no_telemetry');
   if (connection.last_updated_at && Number.isFinite(Date.parse(connection.last_updated_at))) stamp = new Date(connection.last_updated_at).toLocaleString(getLocale());

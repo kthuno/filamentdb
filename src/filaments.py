@@ -51,16 +51,19 @@ def save_filament(conn, payload, identity=None):
         place = conn.execute(
             "SELECT * FROM locations WHERE id=?", (data["location_id"],)
         ).fetchone()
-        if (
-            not place
-            or data["location_slot"] is None
-            or data["location_slot"] > (4 if place["kind"] == "ams_2_pro" else 1)
-        ):
+        if not place:
             raise ValueError("Vælg en eksisterende placering og et gyldigt slot.")
-        if creating and quantity > 1:
-            raise ValueError(
-                "En placering kan kun tildeles én spole. Opret spolerne uden placering først."
-            )
+        if place["kind"] == "shelf":
+            data["location_slot"] = None
+        else:
+            if data["location_slot"] is None or data["location_slot"] > (
+                4 if place["kind"] == "ams_2_pro" else 1
+            ):
+                raise ValueError("Vælg en eksisterende placering og et gyldigt slot.")
+            if creating and quantity > 1:
+                raise ValueError(
+                    "En placering kan kun tildeles én spole. Opret spolerne uden placering først."
+                )
         data["location"] = location_label(
             place["name"], place["kind"], data["location_slot"]
         )

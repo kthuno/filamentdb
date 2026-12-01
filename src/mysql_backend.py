@@ -145,7 +145,7 @@ def initialize(conn):
             name VARCHAR(100) COLLATE utf8mb4_0900_as_ci NOT NULL,
             kind VARCHAR(16) NOT NULL,
             UNIQUE KEY location_name (name),
-            CHECK (kind IN ('box','ams_ht','ams_2_pro'))
+            CONSTRAINT location_kind CHECK (kind IN ('box','ams_ht','ams_2_pro','shelf'))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin""",
         """CREATE TABLE IF NOT EXISTS prints (
             id BIGINT PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL,
@@ -165,6 +165,16 @@ def initialize(conn):
         "INSERT IGNORE INTO app_write_lock (id) VALUES (1)",
     ):
         conn.execute(sql)
+    if conn.execute(
+        """SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='locations'
+          AND CONSTRAINT_NAME='locations_chk_1' AND CONSTRAINT_TYPE='CHECK'"""
+    ).fetchone():
+        conn.execute(
+            """ALTER TABLE locations DROP CHECK locations_chk_1,
+            ADD CONSTRAINT location_kind CHECK (kind IN ('box','ams_ht','ams_2_pro','shelf'))"""
+        )
+
     if not conn.execute("SHOW COLUMNS FROM prints LIKE 'image'").fetchone():
         conn.execute(
             "ALTER TABLE prints ADD COLUMN image MEDIUMTEXT NOT NULL DEFAULT ('')"
