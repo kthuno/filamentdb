@@ -50,3 +50,11 @@
 .git/
 .vscode/
 tests/
+
+# Never transmit local printer certificates or raw captures to a builder.
+**/*.cer
+**/*.crt
+**/*.der
+**/*.jsonl
+**/*.pcap
+**/*.pcapng

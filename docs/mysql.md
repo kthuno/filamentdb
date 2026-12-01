@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-Production uses MySQL 8.4 on the Mac mini. The code stays local; Docker commands and `src/deploy.py` run from VS Code with `DOCKER_HOST` pointing to the Mac mini. No code checkout is required on the server.
+Docker production deployments can use an existing MySQL 8.4 server. For a remote Docker host, keep the code on your workstation and run Docker commands and `src/deploy.py` with the appropriate Docker context or `DOCKER_HOST`. No code checkout is required on the server.
 
 The local `.env.mysql` contains `COMPOSE_FILE=compose.yaml:compose.mysql.yaml`, `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD`. See `.env.mysql.example`. The file is Git-ignored; protect it with `chmod 600 .env.mysql`. Compose passes the password into the container environment, which Docker administrators can inspect. Use a protected Docker connection over SSH or TLS.
 
@@ -17,7 +17,7 @@ docker compose --env-file .env.mysql logs app
 docker compose --env-file .env.mysql restart app
 ```
 
-The MySQL override uses host networking during builds because Docker bridge DNS on the Mac mini cannot resolve PyPI. This does not change the app's normal networking or port binding. Set `BUILD_NETWORK=default` if host networking is unavailable or bridge DNS has been fixed.
+The MySQL override defaults to host networking for build steps as a workaround for environments where Docker bridge DNS cannot resolve PyPI. This does not change the app's normal networking or port binding. Set `BUILD_NETWORK=default` if host networking is unavailable or bridge DNS has been fixed.
 
 Direct `python3 -m src.app` and `docker compose -f compose.yaml` still use SQLite for development. For direct MySQL operation, install `requirements-mysql.txt` and set `DATABASE_BACKEND=mysql` plus MySQL settings in the environment. Python does not automatically load `.env.mysql`.
 

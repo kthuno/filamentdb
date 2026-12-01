@@ -12,6 +12,7 @@ import { initLabels, refreshLabels } from './labels.js';
 import { initLocations, renderLocations } from './locations.js';
 import { initPrints } from './prints.js';
 import { initProjects, loadBuildPlates, loadProjects, offerCompletedProjectDeletion } from './projects.js';
+import { initPrinter, updatePrinterVisibility } from './printer-page.js';
 // Application initialization, refresh coordination and hash navigation.
 async function switchView() {
   let hash = window.location.hash;
@@ -20,7 +21,7 @@ async function switchView() {
     if(window.history?.replaceState)window.history.replaceState(null,'',hash);
     else window.location.hash=hash;
   }
-  const pages = ['dashboard','archive','usage','projects','files','knowledge','locations','qr-labels','admin'];
+  const pages = ['dashboard','printer','archive','usage','projects','files','knowledge','locations','qr-labels','admin'];
   const selected = hash === '#admin' || hash.startsWith('#admin/') ? 'admin' : hash === '#files' || hash.startsWith('#files/') ? 'files' : hash === '#knowledge' || hash.startsWith('#knowledge/') ? 'knowledge' : pages.find(page => hash === '#'+page) || (hash.startsWith('#spool/') || hash === '#cards' ? 'archive' : 'dashboard');
   if (!hash.startsWith('#spool/')) resetSpoolLink();
   for (const page of pages) {
@@ -29,6 +30,7 @@ async function switchView() {
     $('#nav-'+page).classList.toggle('active', active);
     $('#nav-'+page).setAttribute('aria-current', active ? 'page' : 'false');
   }
+  updatePrinterVisibility(selected);
   if (selected === 'locations' || selected === 'qr-labels') {
     try { await load(); }
     catch(error) { if (selected === 'locations') $('#location-error').textContent = error.message; else notify(t("ui.kunne_ikke_hente_spoler_til_labels_da376f")+error.message); }
@@ -106,6 +108,7 @@ function initApp() {
   initKnowledge();
   initInventory();
   initDashboard();
+  initPrinter();
   initConsumption();
   initLabels();
   initPrints();

@@ -23,6 +23,14 @@ from .validation import FIELDS
 class ReadRoutes:
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/printers/status":
+            service = getattr(self.server, "printer_service", None)
+            result = (
+                service.api_snapshot()
+                if service
+                else {"enabled": False, "printers": []}
+            )
+            return self.respond(200, result)
         if path.startswith("/vendor/phomymo/"):
             asset = designer_asset(path)
             if asset is None:
@@ -454,6 +462,9 @@ class ReadRoutes:
             ),
             "/usage-model.js": ("usage-model.js", "text/javascript; charset=utf-8"),
             "/inventory.js": ("inventory.js", "text/javascript; charset=utf-8"),
+            "/ams-graphics.js": ("ams-graphics.js", "text/javascript; charset=utf-8"),
+            "/printer-sync.js": ("printer-sync.js", "text/javascript; charset=utf-8"),
+            "/printer-page.js": ("printer-page.js", "text/javascript; charset=utf-8"),
             "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
             "/consumption.js": ("consumption.js", "text/javascript; charset=utf-8"),
             "/labels.js": ("labels.js", "text/javascript; charset=utf-8"),

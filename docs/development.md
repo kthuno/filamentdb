@@ -12,6 +12,7 @@ Create an isolated environment from the project root:
 python3.15 -m venv .venv
 source .venv/bin/activate
 python -m pip install ruff==0.17.6
+python -m pip install -r requirements-printer.txt -r requirements-printer-test.txt
 ```
 
 Python 3.11 or later is supported; Python 3.15 matches the container runtime.
@@ -31,6 +32,11 @@ Push the branch and open a pull request. The protected main branch accepts
 changes through pull requests with passing checks. Keep personal workspace files
 in the ignored `local/` directory. Never copy production inventory into a test
 fixture or commit local environment files.
+
+The printer test dependencies generate ephemeral synthetic certificates and run
+a loopback MQTT broker. Tests never require a physical printer or manufacturer
+CA bundle. The printer runtime dependency is optional for direct app startup
+when the integration is disabled. See [printer integration](printer-integration.md).
 
 ## Automated checks
 
@@ -79,6 +85,16 @@ commits. Before committing, review `git diff --cached` and `git status --short`.
 Do not force-add private files. Docker has separate ignore rules to prevent local
 files from being sent to the builder; runtime configuration still comes from the
 local environment files as described in [Deployment](deployment.md).
+
+Before publishing, review commit author metadata as well as file contents. Use
+your GitHub-provided noreply address for future commits if you do not want a
+personal email address in public history. Editing a current file does not remove
+older commits; coordinate any history rewrite separately. Use independently
+generated credentials rather than project names or public example values.
+Screenshots and illustrations must use synthetic demo data and contain no
+private metadata. The owner confirmed that `docs/images/dashboard.png` and
+`PRINTER-DASHBOARD.png` use demo data; inspected metadata contains dimensions and
+a screenshot marker, with no private paths, device identity or location data.
 
 ## Task tracking
 

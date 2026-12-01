@@ -79,3 +79,39 @@ has no app database or hardware access. `src/designer_assets.py` is the explicit
 asset/CORS/CSP allowlist. Locally bundled libraries and precompiled CSS avoid
 CDN/runtime build dependencies; attribution and dependency licenses are in
 `static/vendor/phomymo-NOTICE.txt`.
+
+## Optional printer connectivity
+
+See [Bambu Lab printer integration](printer-integration.md) for the opt-in printer backend and status API,
+CA installation, runtime secrets, network requirements, and owner validation.
+The integration is disabled by default. The read-only status API is available;
+the Printer page and compact Dashboard status link use this endpoint.
+
+## Printer page and Dashboard status
+
+`printer-page.js` renders the standalone `#printer` route and compact Dashboard
+status link. Printer is the second primary navigation item, directly after
+Dashboard. The app coordinator controls feature visibility without circular
+imports. The module starts no work on import and owns private polling state.
+It fetches `/api/printers/status` every three seconds after a completed request
+only while Printer or Dashboard is active and the document is visible. Requests
+have an eight-second timeout; navigation and visibility changes abort pending
+requests and invalidate older responses. Only one request may be in flight.
+Identical markup is not replaced; errors show inline status without toast loops.
+The page reuses theme variables and responsive grids, and print progress uses
+native accessible progress elements. Telemetry updates never reload inventory
+or change registered print history. Danish and English catalogs include all
+new interface text. Visual verification is performed by the owner.
+
+AMS device illustrations are owned by the pure `ams-graphics.js` module and
+shared by Printer and Locations. Single-slot units use the narrow cabinet;
+multi-slot units use the wide cabinet. Shared `.ams-graphic` styling preserves
+the same proportions at page-specific sizes. Individual spool illustrations
+remain separate from the AMS device symbol.
+
+`printer-sync.js` owns the private browser-local AMS/location mapping and reviewed
+color-selection UI. `printer_sync.py` signs comparison rows and validates a
+color-only update against fresh telemetry and current inventory. The HTTP layer
+owns transaction/commit and uses the existing shared write serialization;
+`PrinterService.locked_snapshot()` protects telemetry during comparison and apply.
+This explicit user action is separate from read-only background status polling.
