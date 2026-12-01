@@ -4,16 +4,16 @@ import { edit, load } from './actions.js';
 import { $, compareLocationNames, esc, notify, number, request } from './core.js';
 import { inventoryState } from './inventory-data.js';
 // Location views, free capacity and spool placement fields.
-const locationKind = kind => ({box:t("ui.boks_toerboks_226350"),ams_ht:t("ui.ams_ht_6f1d4d"),ams_2_pro:t("ui.ams_2_pro_b67f43")}[kind]);
+const locationKind = kind => ({shelf:t("locations.shelf"),box:t("ui.boks_toerboks_226350"),ams_ht:t("ui.ams_ht_6f1d4d"),ams_2_pro:t("ui.ams_2_pro_b67f43")}[kind]);
 function locationLabel(place, slot) { return place.kind === 'ams_2_pro' ? t("ui.slot_1d3432", {p0: place.name, p1: slot}) : place.name; }
 function populateLocations(id) {
   const current = inventoryState.spools.find(s => s.id === id);
-  $('#location-picker').innerHTML = `<option value="">${th("ui.manuel_placering_ingen_placering_a9b444")}</option>` + inventoryState.locations.map(place => Array.from({length:place.kind === 'ams_2_pro' ? 4 : 1}, (_,i) => {
+  $('#location-picker').innerHTML = `<option value="">${th("ui.manuel_placering_ingen_placering_a9b444")}</option>` + inventoryState.locations.map(place => place.kind === 'shelf' ? `<option value="${place.id}:">${esc(place.name)}</option>` : Array.from({length:place.kind === 'ams_2_pro' ? 4 : 1}, (_,i) => {
     const slot = i+1;
     const occupied = inventoryState.spools.some(s => s.id !== id && s.location_id === place.id && s.location_slot === slot);
     return `<option value="${place.id}:${slot}" ${occupied ? 'disabled' : ''}>${esc(locationLabel(place,slot))}${occupied ? th("ui.optaget_455641") : ''}</option>`;
   }).join('')).join('');
-  $('#location-picker').value = current?.location_id ? `${current.location_id}:${current.location_slot}` : '';
+  $('#location-picker').value = current?.location_id ? `${current.location_id}:${current.location_slot ?? ''}` : '';
   if ($('#form').elements.active_slot.dataset) $('#form').elements.active_slot.dataset.managed = 'false';
   syncLocationFields();
 }
@@ -48,23 +48,42 @@ function renderDryBoxLocation(place) {
   const color = spool && /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
   const percent = spool ? Math.max(0,Math.min(100,spool.remaining/spool.weight*100 || 0)) : 0;
   const visual = `<span class="drybox-visual" aria-hidden="true"><span class="drybox-lid"></span><span class="drybox-container"><span class="ams-reel${spool ? '' : ' ams-reel-empty'}${spool?.transparency === 'transparent' ? ' ams-reel-transparent' : ''}"></span><span class="drybox-grip"></span></span><span class="drybox-foot"></span></span>`;
-  const content = `${visual}<span class="drybox-content"><span class="ams-slot-top"><span>${th("ui.spoleplads_dc1c8c")}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.paa_lager_633729") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.klar_til_naeste_spole_6ccb68")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.manufacturer || '')} · ${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.vaelg_en_spole_til_boksen_9d4d45")}</span>${spool ? `<span class="ams-slot-weight">${number(spool.remaining)} <small>${th("ui.g_d5ad14", {p1: number(spool.weight)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span><span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span>` : `<span class="drybox-empty-note">${th("ui.1_ledig_plads_26e4d2")}</span>`}</span>`;
-  return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device drybox-device${spool ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title"><span class="drybox-icon" aria-hidden="true"></span><div><span class="ams-model">${th("ui.toerboks_1_spole_f545b4")}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${spool ? th("ui.1_1_plads_optaget_adbea2") : th("ui.0_1_plads_optaget_728267")}</span></div><button type="button" class="drybox-slot${spool ? (spool.remaining > 0 ? '' : ' ams-slot-depleted') : ' drybox-vacant'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="1" aria-label="${th("ui.vaelg_spole_til_4c4226", {p8: esc(place.name)})}">${content}</button><div class="location-actions ams-device-actions"> ${spool ? `<button type="button" class="location-spool-edit" data-open-spool="${spool.id}">${th("ui.rediger_spole_812e98")}</button>` : ''}<button data-edit-location="${place.id}">${th("ui.rediger_placering_0e2bb7")}</button><button class="danger" data-delete-location="${place.id}">${th("ui.slet_b9f4c0")}</button></div></article>`;
+  const content = `${visual}<span class="drybox-content"><span class="ams-slot-top"><span>${th("ui.spoleplads_dc1c8c")}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.paa_lager_633729") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.klar_til_naeste_spole_6ccb68")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.manufacturer || '')} · ${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.vaelg_en_spole_til_boksen_9d4d45")}</span><span class="drybox-stock"${spool ? '' : ' aria-hidden="true"'}><span class="ams-slot-weight">${number(spool?.remaining ?? 0)} <small>${th("ui.g_d5ad14", {p1: number(spool?.weight ?? 0)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span></span><span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span></span>`;
+  return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device drybox-device${spool ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title"><span class="drybox-icon" aria-hidden="true"></span><div><span class="ams-model">${th("ui.toerboks_1_spole_f545b4")}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${spool ? th("ui.1_1_plads_optaget_adbea2") : th("ui.0_1_plads_optaget_728267")}</span></div><button type="button" class="drybox-slot${spool ? (spool.remaining > 0 ? '' : ' ams-slot-depleted') : ' drybox-vacant'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="1" aria-label="${th("ui.vaelg_spole_til_4c4226", {p8: esc(place.name)})}">${content}</button><div class="location-actions ams-device-actions"> <button type="button" class="location-spool-edit"${spool ? ` data-open-spool="${spool.id}"` : ' disabled aria-hidden="true"'}>${th("ui.rediger_spole_812e98")}</button><button data-edit-location="${place.id}">${th("ui.rediger_placering_0e2bb7")}</button><button class="danger" data-delete-location="${place.id}">${th("ui.slet_b9f4c0")}</button></div></article>`;
+}
+function renderShelfLocation(place) {
+  const spools = inventoryState.spools.filter(spool => !spool.archived &&
+    (spool.location_id === place.id || (spool.location_id == null &&
+      spool.location?.trim().toLowerCase() === place.name.toLowerCase())));
+  const rolls = spools.map(spool => {
+    const color = /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
+    return `<button type="button" class="shelf-spool" data-open-spool="${spool.id}" style="--filament:${color}">
+      <span class="shelf-roll${spool.transparency === 'transparent' ? ' shelf-roll-transparent' : ''}" aria-hidden="true"></span>
+      <span class="shelf-spool-name">${esc(spool.name)}</span>
+    </button>`;
+  }).join('');
+  return `<article id="location-${place.id}" class="location-record ams-device shelf-device" tabindex="-1">
+    <header class="ams-device-header"><div><span class="ams-model">${th('locations.shelf')}</span><h3>${esc(place.name)}</h3></div>
+      <span class="ams-capacity">${th('ui.spoler_9cc3c1', {p0:spools.length})}</span></header>
+    <div class="shelf-display">${rolls || `<p>${th('locations.shelf_empty')}</p>`}</div>
+    <div class="location-actions ams-device-actions"><button data-edit-location="${place.id}">${th('ui.rediger_placering_0e2bb7')}</button><button class="danger" data-delete-location="${place.id}">${th('ui.slet_b9f4c0')}</button></div>
+  </article>`;
 }
 function renderLocations() {
   const available = [];
   let capacity = 0;
   for (const place of [...inventoryState.locations].sort((a,b) => compareLocationNames(a.name,b.name))) {
+    if (place.kind === 'shelf') continue;
     const slots = place.kind === 'ams_2_pro' ? 4 : 1;
     capacity += slots;
     for (let slot = 1; slot <= slots; slot++) {
       if (!inventoryState.spools.some(s => s.location_id === place.id && s.location_slot === slot)) available.push({id:place.id,label:locationLabel(place,slot)});
     }
   }
-  $('#available-locations-count').textContent = !capacity ? t("ui.ingen_placeringer_oprettet_endnu_96ad3b") : available.length ? t("ui.af_pladser_er_ledige_34bf48", {p0: available.length, p1: capacity}) : t("ui.alle_pladser_er_optaget_544326");
+  $('#available-locations-count').textContent = !capacity ? (inventoryState.locations.length ? t("locations.no_numbered_slots") : t("ui.ingen_placeringer_oprettet_endnu_96ad3b")) : available.length ? t("ui.af_pladser_er_ledige_34bf48", {p0: available.length, p1: capacity}) : t("ui.alle_pladser_er_optaget_544326");
   $('#available-locations-list').innerHTML = available.map(place => `<li><button type="button" data-scroll-location="${place.id}">${esc(place.label)}</button></li>`).join('');
   $('#available-locations-list').hidden = available.length === 0;
-  $('#location-list').innerHTML = inventoryState.locations.map(place => place.kind === 'box' ? renderDryBoxLocation(place) : renderAmsLocation(place)).join('') || `<p>${th("ui.ingen_placeringer_endnu_opret_din_foerste_placer_6f311b")}</p>`;
+  $('#location-list').innerHTML = inventoryState.locations.map(place => place.kind === 'shelf' ? renderShelfLocation(place) : place.kind === 'box' ? renderDryBoxLocation(place) : renderAmsLocation(place)).join('') || `<p>${th("ui.ingen_placeringer_endnu_opret_din_foerste_placer_6f311b")}</p>`;
 }
 function resetLocationForm() {
   $('#location-edit-id').value = ''; $('#location-name').value = ''; $('#location-kind').value = 'box';
@@ -91,11 +110,22 @@ function updateContentDescription() {
   $('#location-content-save').disabled=contentBusy || selectedId===expectedContentId;
 }
 function renderContentOptions(selected = $('#location-content-spool').value) {
-  const query=$('#location-content-search').value.trim().toLocaleLowerCase('da');
-  const records=inventoryState.spools.filter(spool=>!spool.archived && (
-    String(spool.id)===selected || [spool.id,spool.name,spool.manufacturer,spool.material,spool.color,spool.location].join(' ').toLocaleLowerCase('da').includes(query)
-  )).sort((a,b)=>a.name.localeCompare(b.name,getLocale()) || a.id-b.id);
-  $('#location-content-spool').innerHTML=`<option value="">${th("ui.ingen_spole_ryd_pladsen_455570")}</option>`+records.map(spool=>`<option value="${spool.id}">${th("ui.g_400a06", {p1: spool.id, p2: esc(spool.name), p3: esc(spool.material), p4: esc(spool.color || t("ui.ingen_farve_609297")), p5: number(spool.remaining), p6: esc(spool.location || t("ui.lager_378168"))})}</option>`).join('');
+  const query = $('#location-content-search').value.trim().toLocaleLowerCase(getLocale());
+  const terms = query ? query.split(/\s+/) : [];
+  const matches = inventoryState.spools.filter(spool => {
+    if (spool.archived) return false;
+    const searchable = [spool.id, spool.name, spool.manufacturer, spool.material,
+      spool.color, spool.location || t('ui.lager_378168')].join(' ').toLocaleLowerCase(getLocale());
+    return terms.every(term => searchable.includes(term));
+  });
+  const retained = inventoryState.spools.find(spool => !spool.archived && String(spool.id) === selected);
+  const records = [...matches];
+  if (retained && !records.includes(retained)) records.push(retained);
+  records.sort((a,b) => a.name.localeCompare(b.name, getLocale(), {numeric:false}) || a.id-b.id);
+  $('#location-content-results').textContent = query
+    ? (matches.length ? t('ui.spoler_9cc3c1', {p0:matches.length}) : t('locations.no_search_matches'))
+    : '';
+  $('#location-content-spool').innerHTML=`<option value="">${th("ui.ingen_spole_ryd_pladsen_455570")}</option>`+records.map(spool=>`<option value="${spool.id}">${th("ui.g_400a06", {p2: esc(spool.name), p3: esc(spool.material), p4: esc(spool.color || t("ui.ingen_farve_609297")), p5: number(spool.remaining), p6: esc(spool.location || t("ui.lager_378168"))})}</option>`).join('');
   $('#location-content-spool').value=selected;
   updateContentDescription();
 }
@@ -132,6 +162,12 @@ function initLocations() {
   $('#location-content-close').onclick = $('#location-content-cancel').onclick = () => $('#location-content-dialog').close();
   $('#location-content-slot').onchange=selectContentSlot;
   $('#location-content-search').oninput=()=>renderContentOptions();
+  $('#location-content-search').onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      $('#location-content-spool').focus();
+    }
+  };
   $('#location-content-spool').onchange=updateContentDescription;
   $('#location-content-form').onsubmit=async event=>{
     event.preventDefault();

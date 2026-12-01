@@ -83,10 +83,32 @@ def initialize():
             conn.execute(
                 "ALTER TABLE filaments ADD COLUMN label_token TEXT NOT NULL DEFAULT ''"
             )
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute("""CREATE TABLE IF NOT EXISTS locations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-            kind TEXT NOT NULL CHECK(kind IN ('box', 'ams_ht', 'ams_2_pro')))""")
+            kind TEXT NOT NULL CHECK(kind IN ('box', 'ams_ht', 'ams_2_pro', 'shelf')))""")
+        schema = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='locations'"
+        ).fetchone()["sql"]
+        if "'shelf'" not in schema:
+            conn.execute("ALTER TABLE locations RENAME TO locations_before_shelf")
+            conn.execute("""CREATE TABLE IF NOT EXISTS locations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                kind TEXT NOT NULL CHECK(kind IN ('box', 'ams_ht', 'ams_2_pro', 'shelf')))""")
+            conn.execute("INSERT INTO locations SELECT * FROM locations_before_shelf")
+            conn.execute(
+                """UPDATE sqlite_sequence SET seq=MAX(seq, COALESCE(
+                (SELECT seq FROM sqlite_sequence WHERE name='locations_before_shelf'), 0))
+                WHERE name='locations'"""
+            )
+            conn.execute(
+                """INSERT INTO sqlite_sequence (name, seq)
+                SELECT 'locations', seq FROM sqlite_sequence WHERE name='locations_before_shelf'
+                AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='locations')"""
+            )
+            conn.execute("DROP TABLE locations_before_shelf")
         conn.execute("CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)")
         if not conn.execute(
             "SELECT name FROM migrations WHERE name='default_ams_2_pro'"

@@ -39,8 +39,8 @@ def save_location(conn, data, identity=None):
     name, kind = data["name"], data["kind"]
     if not isinstance(name, str) or not name.strip() or len(name) > 100:
         raise ValueError("Angiv et placeringsnavn på højst 100 tegn.")
-    if kind not in ("box", "ams_ht", "ams_2_pro"):
-        raise ValueError("Vælg boks, AMS HT eller AMS 2 Pro.")
+    if kind not in ("box", "ams_ht", "ams_2_pro", "shelf"):
+        raise ValueError("Vælg boks, reol, AMS HT eller AMS 2 Pro.")
     name = " ".join(name.split())
     if identity is None:
         conn.execute(
@@ -48,6 +48,23 @@ def save_location(conn, data, identity=None):
             (name, kind),
         )
     else:
+        previous = conn.execute(
+            "SELECT kind FROM locations WHERE id=?", (identity,)
+        ).fetchone()
+        if (
+            previous
+            and previous["kind"] == "shelf"
+            and kind != "shelf"
+            and conn.execute(
+                "SELECT id FROM filaments WHERE location_id=?", (identity,)
+            ).fetchone()
+        ):
+            raise ValueError("Flyt spolerne fra reolen, før typen ændres.")
+        if kind == "shelf":
+            conn.execute(
+                "UPDATE filaments SET location_slot=NULL WHERE location_id=?",
+                (identity,),
+            )
         capacity = 4 if kind == "ams_2_pro" else 1
         if conn.execute(
             "SELECT id FROM filaments WHERE location_id=? AND location_slot>?",
@@ -88,6 +105,8 @@ def assign_location_content(conn, identity, payload):
     place = conn.execute("SELECT * FROM locations WHERE id=?", (identity,)).fetchone()
     if place is None:
         raise ValueError("Placeringen findes ikke længere.")
+    if place["kind"] == "shelf":
+        raise ValueError("Vælg en placering med slots.")
     slot = payload["slot"]
     if type(slot) is not int or not 1 <= slot <= (
         4 if place["kind"] == "ams_2_pro" else 1

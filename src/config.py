@@ -1,6 +1,7 @@
 """Shared paths and application version, independent of the working directory."""
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,6 +36,6 @@ def openai_settings():
         raise ValueError(
             "OPENAI_API_KEY skal bestå af gyldige tegn uden mellemrum eller kontroltegn."
         )
-    if any(character.isspace() for character in model):
-        raise ValueError("OPENAI_MODEL må ikke indeholde mellemrum eller linjeskift.")
+    if not re.fullmatch(r"[A-Za-z0-9._:-]+", model):
+        raise ValueError("OPENAI_MODEL indeholder ugyldige tegn.")
     return OpenAISettings(api_key=key, model=model)

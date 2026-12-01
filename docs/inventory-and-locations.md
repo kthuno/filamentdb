@@ -39,7 +39,15 @@ New material types are saved automatically to a persistent catalog when saving a
 
 Use **Locations** in the sidebar to create, view, edit, and delete locations. Creation/editing has its own card; available slots and the location overview share one page. **Build plates** and **QR labels** have separate navigation links; the old Administration page is removed. Legacy `#admin` links redirect to Locations. A dry box and AMS HT have one slot; AMS 2 Pro has four numbered slots. Names are case-insensitively unique.
 
-When adding/editing filament, choose a defined location and slot or enter a manual location. Each defined slot supports only one spool, including concurrent saves. Empty spools retain their physical location until moved or deleted. Multiple new rolls start without a defined location and are placed individually. Assigning an AMS 2 Pro slot automatically makes it the spool's active slot and hides its separate active-slot field. Moving away from AMS 2 Pro removes that derived active slot. Boxes, AMS HT, and manual locations can still have a separate active printer slot.
+When adding/editing filament, choose a defined location and slot or enter a manual location. Each defined slot supports only one spool, including concurrent saves. Empty spools retain their physical location until moved or deleted. Multiple new rolls can share a shelf. Individual slots are assigned separately. Assigning an AMS 2 Pro slot automatically makes it the spool's active slot and hides its separate active-slot field. Moving away from AMS 2 Pro removes that derived active slot. Boxes, AMS HT, and manual locations can still have a separate active printer slot.
+
+Create a location of type **Shelf**, then select it when adding or editing a
+spool. A shelf has no numbered slots or fixed capacity. Its card shows the
+spools from the side in their inventory colors. Select a spool to edit it.
+Existing manual locations with the same name also appear on the shelf until
+you link those spools explicitly. A shelf does not allocate an active printer
+slot. SQLite and MySQL upgrade the location type constraint at startup using
+the existing database grants.
 
 A four-slot AMS 2 Pro is created automatically during the first migration if none exists. It is seeded only once, respecting later deletion.
 
