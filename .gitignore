@@ -48,3 +48,11 @@ graphify-out/
 # Sanitized environment templates are part of the project.
 !.env.example
 !.env.mysql.example
+
+# Local printer captures and certificate formats (use local/ for all runtime files).
+*.cer
+*.crt
+*.der
+*.jsonl
+*.pcap
+*.pcapng

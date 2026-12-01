@@ -63,6 +63,7 @@ function browserFixture(hash='') {
     '/api/consumption':[{id:1,filament_id:1,name:'PLA',material:'PLA',grams:20,created_at:'2026-11-01 10:00:00'}],
     '/api/filaments/1/consumption':[],
     '/api/version':{version:'1.2.3',database:'sqlite'},
+    '/api/printers/status':{enabled:false,printers:[]},
     '/api/system-status':{database_online:true,response_ms:1,database:'sqlite'},
     '/api/files':[], '/api/build-plates':[], '/api/projects':[],
     '/api/knowledge-categories':[], '/api/knowledge-tags':[], '/api/prints':[],
@@ -149,4 +150,18 @@ test('Administration keeps independent settings usable when category loading fai
   assert.ok(!nodes.get('#build-plate-error').textContent);
   assert.ok(nodes.get('#build-plate-list').innerHTML);
   assert.ok(nodes.get('#language-select').innerHTML);
+});
+
+
+test('Printer deep link selects its separate page and returns to Dashboard', async () => {
+  const {context,nodes,calls}=browserFixture('#printer');
+  const {namespace}=await loadFrontend(context,[],{init:false,exposeInternals:false});
+  await namespace.startApp();
+  assert.equal(nodes.get('#printer-view').hidden,false);
+  assert.equal(nodes.get('#dashboard-view').hidden,true);
+  assert.ok(calls.includes('/api/printers/status'));
+  context.window.location.hash='#dashboard';
+  await namespace.switchView();
+  assert.equal(nodes.get('#printer-view').hidden,true);
+  assert.equal(nodes.get('#dashboard-view').hidden,false);
 });

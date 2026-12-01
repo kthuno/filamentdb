@@ -1,0 +1,18 @@
+# Opt-in local MQTT connectivity; combine with the existing database selection.
+services:
+  app:
+    environment:
+      BAMBU_ENABLED: ${BAMBU_ENABLED:-false}
+      BAMBU_HOST: ${BAMBU_HOST:-}
+      BAMBU_PORT: ${BAMBU_PORT:-8883}
+      BAMBU_SERIAL: ${BAMBU_SERIAL:-}
+      BAMBU_ACCESS_CODE: ${BAMBU_ACCESS_CODE:-}
+      BAMBU_ACCESS_CODE_FILE: ${BAMBU_ACCESS_CODE_FILE:-}
+      BAMBU_CA_FILE: ${BAMBU_CA_FILE:-/run/filament-printer/ca.pem}
+    volumes:
+      - type: bind
+        source: ${BAMBU_RUNTIME_DIRECTORY:-./local/printer}
+        target: /run/filament-printer
+        read_only: true
+        bind:
+          create_host_path: false

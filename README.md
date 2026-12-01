@@ -84,3 +84,10 @@ remains MIT-licensed; its license notice must be preserved.
 GitHub releases are published automatically after successful main-branch CI when
 `VERSION` identifies a new release. See [release setup](docs/repository-settings.md#release-tags).
 Deployment remains a separate manual operation.
+
+## Optional printer connectivity
+
+See [Bambu Lab printer integration](docs/printer-integration.md) for the opt-in printer backend and status API,
+CA installation, runtime secrets, network requirements, and owner validation.
+The integration is disabled by default. The read-only status API is available;
+the Printer page and compact Dashboard status link use this endpoint.

@@ -17,6 +17,7 @@ from .knowledge_ai import AIError, generate_suggestion, source_context
 from .label_templates import MAX_TEMPLATE, TemplateConflict, mutate_template
 from .locations import assign_location_content, save_location, sync_ams_slots
 from .planning import save_wish
+from .printer_sync import SyncConflict, apply_colors, compare
 from .prints import register_print, undo_print
 from .projects import save_project
 from .three_mf import MAX_UPLOAD
@@ -54,6 +55,18 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         if len(parts) < 2 or parts[0] != "api":
             return None
         resource = parts[1]
+        if (
+            resource == "printers"
+            and parts == ["api", "printers", "compare"]
+            and self.command == "POST"
+        ):
+            return "printer_compare", None
+        if (
+            resource == "printers"
+            and parts == ["api", "printers", "colors"]
+            and self.command == "POST"
+        ):
+            return "printer_colors", None
         if (
             resource == "label-templates"
             and len(parts) == 3
@@ -180,6 +193,16 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         self.archive_deleted = []
         committed = False
         try:
+            if resource == "printer_compare":
+                service = getattr(self.server, "printer_service", None)
+                if service is None:
+                    raise SyncConflict(
+                        "Printerdata er ikke friske. Vent på forbindelsen og prøv igen."
+                    )
+                payload = self.read_json()
+                with closing(connect()) as conn, service.locked_snapshot() as snapshot:
+                    preview = compare(conn, snapshot, payload)
+                return self.respond(200, preview)
             if resource == "knowledge_suggestion":
                 # Finish and close the read connection before any external request.
                 with closing(connect()) as conn:
@@ -228,7 +251,8 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 status = self.apply_mutation(conn, resource, identity)
                 if status is None:
                     return
-                sync_ams_slots(conn)
+                if resource != "printer_colors":
+                    sync_ams_slots(conn)
             committed = True
             for path in self.archive_deleted:
                 try:
@@ -241,6 +265,8 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
             self.respond(status, {"ok": True})
         except AIError as error:
             self.respond(error.status, {"error": str(error)})
+        except SyncConflict as error:
+            self.respond(409, {"error": str(error)})
         except TemplateConflict as error:
             self.respond(409, {"error": str(error)})
         except sqlite3.IntegrityError as error:
@@ -272,6 +298,16 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
 
     def apply_mutation(self, conn, resource, identity):
         """Dispatch one write within the transaction, returning its success status."""
+        if resource == "printer_colors":
+            service = getattr(self.server, "printer_service", None)
+            if service is None:
+                raise SyncConflict(
+                    "Printerdata er ikke friske. Vent på forbindelsen og prøv igen."
+                )
+            payload = self.read_json()
+            with service.locked_snapshot() as snapshot:
+                apply_colors(conn, snapshot, payload)
+            return 200
         if resource == "label_templates":
             mutate_template(
                 conn, self.command, identity, self.read_json(MAX_TEMPLATE * 2)

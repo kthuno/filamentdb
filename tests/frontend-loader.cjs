@@ -13,6 +13,9 @@ async function loadFrontend(context, extras = [], {entry='app.js', init=true, ex
     context.location ||= context.window.location;
     context.window.matchMedia ||= ()=>({matches:false,addEventListener(){}});
   }
+  context.clearTimeout ||= () => {};
+  context.setTimeout ||= () => 0;
+  context.AbortController ||= global.AbortController;
   const previous = Object.getOwnPropertyDescriptors(context);
   const modules = new Map(), bindings = new Map();
   function getModule(filename) {

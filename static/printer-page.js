@@ -1,0 +1,133 @@
+import { initPrinterSync, openPrinterSync } from './printer-sync.js';
+import { amsGraphic } from './ams-graphics.js';
+import { $, esc, number, formatPrintTime } from './core.js';
+import { t, th, getLanguage, getLocale } from './i18n.js';
+
+let active = false;
+let initialized = false;
+let timer = null;
+let pending = null;
+let generation = 0;
+let lastDetail = '';
+let lastSummary = '';
+
+// Explicit display aliases for this setup, not automatic hardware detection.
+const amsDisplayLabels = new Map([['0', 'AMS 2 Pro'], ['128', 'AMS HT']]);
+
+const missing = () => th('printer.unavailable');
+const value = (v, suffix = '') => typeof v === 'number' && Number.isFinite(v) ? `${number(v, 1)}${suffix}` : missing();
+function statusText(printer) {
+  const connection = printer.connection || {};
+  if (connection.status !== 'connected') {
+    const known = ['connecting','reconnecting','configuration_error','certificate_error','authentication_error','dependency_error','subscription_error','protocol_error','subscribing'];
+    const status = known.includes(connection.status) ? connection.status : 'disconnected';
+    return t(['printer', 'connection', status].join('.'));
+  }
+  if (connection.stale) return t('printer.stale');
+  const known = ['idle','printing','finished','preparing','paused','failed'];
+  const state = known.includes(printer.printer?.state) ? printer.printer.state : 'unknown';
+  return t(['printer', 'state', state].join('.'));
+}
+// Small local SVGs follow the application's outlined icon language.
+function printerIcon(kind) {
+  const paths = {
+    printer: '<path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z"/><path d="M17 12h1"/>',
+    nozzle: '<path d="M7 3h10v7l-3 5h-4l-3-5zM10 15v3h4v-3M12 21v-1"/>',
+    bed: '<path d="m3 15 9-5 9 5-9 5zM7 6V3m5 4V3m5 3V3M5 18v3m14-3v3"/>',
+    chamber: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 17V7h8v10zM11 7v4h2V7"/>',
+    time: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    layers: '<path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/>',
+    humidity: '<path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11zM9 15a3 3 0 0 0 3 3"/>',
+  };
+  return `<svg class="printer-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">${paths[kind] || paths.printer}</svg>`;
+}
+function printerMarkup(data, failed = false) {
+  if (!data?.enabled) return {detail:`<div class="quick-panel printer-empty"><h2>${th('printer.disabled')}</h2><p>${th('printer.disabled_help')}</p></div>`, summary:''};
+  const p = data.printers?.[0];
+  if (!p) return {detail:`<div class="quick-panel"><p>${th('printer.loading')}</p></div>`, summary:''};
+  const connection = p.connection || {};
+  const live = !failed && connection.status === 'connected' && !connection.stale;
+  const status = failed ? t('printer.fetch_error') : statusText(p);
+  const job = p.job || {};
+  const temperature = p.temperatures || {};
+  const title = p.printer?.model || t('printer.title');
+  const badge = `<span class="printer-status${live ? ' is-live' : ''}">${live ? th('printer.online') + ' · ' : ''}${esc(status)}</span>`;
+  const numericProgress = typeof job.progress_percent === 'number' && Number.isFinite(job.progress_percent);
+  const percent = numericProgress ? Math.max(0, Math.min(100, job.progress_percent)) : null;
+  const metric = (label, content, icon) => `<div class="printer-metric"><span>${icon ? printerIcon(icon) : ''}${th(label)}</span><strong>${content}</strong></div>`;
+  const jobHtml = `<section class="printer-section"><h3>${th('printer.current_job')}</h3><h2 class="printer-job-name">${esc(job.name || t('printer.no_job'))}</h2><div class="printer-progress-heading">${badge}<strong>${value(percent, ' %')}</strong></div>${percent === null ? '' : `<progress max="100" value="${percent}" aria-label="${th('printer.progress')}">${percent}%</progress>`}<div class="printer-metrics">${metric('printer.remaining', job.remaining_minutes == null ? missing() : esc(formatPrintTime(job.remaining_minutes)), 'time')}${metric('printer.layers', `${value(job.current_layer)} / ${value(job.total_layers)}`, 'layers')}</div></section>`;
+  const temps = ['nozzle','bed','chamber'].map(key => {
+    const item = temperature[key] || {};
+    return metric('printer.' + key, `${value(item.current, '°C')}${item.target == null ? '' : `<small>${th('printer.target')} ${value(item.target, '°C')}</small>`}`, key);
+  }).join('');
+  const units = (p.ams_units || []).map(unit => `<section class="printer-section printer-ams"><div class="printer-unit-heading"><div class="printer-unit-identity">${amsGraphic(unit.slots?.length === 1)}<div><span class="printer-eyebrow">${th('printer.filament_system')}</span><h3>${esc(amsDisplayLabels.get(String(unit.id)) || unit.model || t('printer.ams', {id:unit.id}))}</h3></div></div><div class="printer-unit-readings"><span>${printerIcon('nozzle')}${value(unit.temperature, '°C')}</span><span>${printerIcon('humidity')}${th('printer.humidity')} ${value(unit.humidity_level)}</span></div></div><div class="printer-slots">${(unit.slots || []).map(slot => {
+    const color = /^#[0-9a-f]{6}$/i.test(slot.color) ? slot.color : '#a4a8bd';
+    const label = slot.occupied === false ? t('printer.empty') : slot.material || t('printer.unknown_slot');
+    const id = /^\d+$/.test(String(slot.id)) ? Number(slot.id) + 1 : slot.id;
+    return `<article class="printer-slot"><span class="printer-reel${slot.occupied === false ? ' is-empty' : ''}" style="--filament:${color}" aria-hidden="true"></span><strong class="printer-slot-label">${th('printer.slot', {id:esc(id)})}</strong><span>${esc(label)}</span>${slot.description && slot.description !== slot.material ? `<span>${esc(slot.description)}</span>` : ''}<small>${slot.remaining_percent == null ? missing() : `≈ ${value(slot.remaining_percent, ' %')}`}</small></article>`;
+  }).join('')}</div></section>`).join('') || `<section class="printer-section"><p>${th('printer.no_ams')}</p></section>`;
+  let stamp = t('printer.no_telemetry');
+  if (connection.last_updated_at && Number.isFinite(Date.parse(connection.last_updated_at))) stamp = new Date(connection.last_updated_at).toLocaleString(getLocale());
+  const detail = `<article class="printer-card${live ? '' : ' is-stale'}"><header class="printer-card-heading"><div class="printer-device-identity"><span class="printer-device-icon">${printerIcon('printer')}</span><div><span class="printer-eyebrow">${th('printer.live_status')}</span><h2>${esc(title)}</h2>${p.printer?.firmware_version ? `<p>${th('printer.firmware')} ${esc(p.printer.firmware_version)}</p>` : ''}</div></div>${badge}</header>${!live ? `<p class="printer-notice" role="status">${th(failed ? 'printer.fetch_help' : 'printer.cached_help')}</p>` : ''}${jobHtml}<section class="printer-section printer-temperatures">${temps}</section>${units}<footer class="printer-footer">${th('printer.updated')} ${esc(stamp)}<p>${th('printer.estimate_help')}</p></footer></article>`;
+  const summary = `<div class="printer-summary-copy"><strong>${esc(title)}</strong>${badge}${live && p.printer?.state === 'printing' ? `<span>${value(percent, ' %')}</span>` : ''}</div><a href="#printer">${th('printer.open')} <span aria-hidden="true">↗</span></a>`;
+  return {detail, summary};
+}
+function renderPrinter(data, failed = false) {
+  const markup = printerMarkup(data, failed);
+  void openPrinterSync(data);
+  const detailIdentity = getLanguage() + markup.detail;
+  const summaryIdentity = getLanguage() + markup.summary;
+  const detail = $('#printer-content');
+  const summary = $('#dashboard-printer');
+  if (detail && detailIdentity !== lastDetail) {
+    detail.innerHTML = markup.detail;
+    lastDetail = detailIdentity;
+  }
+  if (summary && summaryIdentity !== lastSummary) {
+    summary.innerHTML = markup.summary;
+    summary.hidden = !markup.summary;
+    lastSummary = summaryIdentity;
+  }
+}
+function wanted() { return active && !document.hidden; }
+async function pollPrinter() {
+  if (!wanted() || pending) return;
+  const token = generation;
+  const controller = new AbortController();
+  pending = controller;
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch('/api/printers/status', {signal:controller.signal, headers:{'Accept-Language':getLanguage()}});
+    if (!response.ok) throw new Error('status_unavailable');
+    const data = await response.json();
+    if (token === generation && wanted()) renderPrinter(data);
+  } catch {
+    if (token === generation && wanted()) renderPrinter({enabled:true,printers:[{connection:{status:'disconnected',stale:true}}]}, true);
+  } finally {
+    clearTimeout(timeout);
+    pending = null;
+    if (wanted()) timer = setTimeout(pollPrinter, token === generation ? 3000 : 0);
+  }
+}
+function updatePrinterVisibility(selected) {
+  active = selected === 'dashboard' || selected === 'printer';
+  generation += 1;
+  clearTimeout(timer);
+  timer = null;
+  if (pending) pending.abort();
+  if (wanted() && !pending) void pollPrinter();
+}
+function initPrinter() {
+  if (initialized) return;
+  initialized = true;
+  initPrinterSync();
+  document.addEventListener?.('visibilitychange', () => {
+    generation += 1;
+    clearTimeout(timer);
+    if (pending) pending.abort();
+    if (wanted() && !pending) void pollPrinter();
+  });
+  window.addEventListener('pagehide', () => updatePrinterVisibility(''));
+  window.addEventListener('pageshow', () => updatePrinterVisibility(window.location.hash === '#printer' ? 'printer' : (!window.location.hash || window.location.hash === '#dashboard') ? 'dashboard' : ''));
+}
+export { initPrinter, updatePrinterVisibility };

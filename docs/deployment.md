@@ -21,7 +21,7 @@ The port binds to localhost by default so existing nginx on the same host can ac
 
 See the [nginx reverse proxy example](#nginx-reverse-proxy-example) below for an existing nginx on the Docker host. App deployment does not install or update host nginx configuration or certificates.
 
-If nginx runs on another machine, change the Compose port binding to the Docker host's private IP, such as `192.168.1.10:49173:49173`, and `proxy_pass` to `http://192.168.1.10:49173`. Restrict port access to the proxy's IP. If existing nginx runs in Docker, it can instead share a Docker network with the app and use `http://app:49173`; localhost inside the nginx container refers to that container itself.
+If nginx runs on another machine, change the Compose port binding to the Docker host's private IP, using `<docker-host-private-ip>:49173:49173`, and `proxy_pass` to `http://<docker-host-private-ip>:49173`. Restrict port access to the proxy's IP. If existing nginx runs in Docker, it can instead share a Docker network with the app and use `http://app:49173`; localhost inside the nginx container refers to that container itself.
 
 ## Nginx reverse proxy example
 
@@ -111,7 +111,7 @@ For the public repository, set and commit any intended release VERSION change th
 
 Use `python3 -m src.deploy --no-push` to skip the prompt. Non-interactive runs skip it automatically. Failed deployment never prompts for a push. If Git fails after deployment, the running app and selected version remain; finish the Git operation manually without deploying again.
 
-Choose another local Compose environment file with `--env-file`; the same file is used for validation, previous-image lookup, and deployment. Relative paths are resolved from the project root. Without the flag, `src/deploy.py` uses the project's `.env.mysql`. It must exist; there is no automatic SQLite fallback. Ordinary `docker compose` commands still need `--env-file .env.mysql` unless Compose configuration is supplied otherwise. The script inherits `DOCKER_HOST`, Docker context, and other environment variables, so it can run locally against the Mac mini without a server checkout.
+Choose another local Compose environment file with `--env-file`; the same file is used for validation, previous-image lookup, and deployment. Relative paths are resolved from the project root. Without the flag, `src/deploy.py` uses the project's `.env.mysql`. It must exist; there is no automatic SQLite fallback. Ordinary `docker compose` commands still need `--env-file .env.mysql` unless Compose configuration is supplied otherwise. The script inherits `DOCKER_HOST`, Docker context, and other environment variables, so it can run from a workstation against a remote Docker host without a server checkout.
 
 ```sh
 python3 -m src.deploy --cleanup-images              # deploy and clean up old app images
@@ -157,3 +157,10 @@ It uses the existing app schema privileges; no additional ports, services or
 grants are required. Back up the active database to preserve shared templates.
 Individual saved label edits remain browser-local. See [label templates](label-templates.md)
 for transferring legacy browser templates and previewing spool data.
+
+## Optional printer connectivity
+
+See [Bambu Lab printer integration](printer-integration.md) for the opt-in printer backend and status API,
+CA installation, runtime secrets, network requirements, and owner validation.
+The integration is disabled by default. The read-only status API is available;
+the Printer page and compact Dashboard status link use this endpoint.
