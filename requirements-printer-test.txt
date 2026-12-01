@@ -1,2 +1,2 @@
 # Generates ephemeral synthetic test certificates; never needed by the integration.
-cryptography==46.0.5
+cryptography==50.0.0
