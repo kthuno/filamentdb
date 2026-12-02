@@ -1,3 +1,4 @@
+import { loadPrinterAdmin } from './printer-admin.js';
 import { initAdministration, loadMaterialTypeAdmin, loadVersionInfo, loadDatabaseStatus, openAdministrationSection } from './administration.js';
 import { initI18n, initLanguagePicker, translateDocument, t, th } from './i18n.js';
 import { configureAppActions } from './actions.js';
@@ -40,6 +41,7 @@ async function switchView() {
     $('#material-type-error').textContent='';
     await Promise.all([
       loadDatabaseStatus(),
+      loadPrinterAdmin(),
       loadMaterialTypeAdmin().catch(error=>{ $('#material-type-error').textContent=error.message; }),
       loadBuildPlates().catch(error=>{ $('#build-plate-error').textContent=error.message; }),
       loadKnowledgeCategories().catch(error=>{ $('#knowledge-category-error').textContent=error.message; }),

@@ -7,7 +7,7 @@ from http.server import ThreadingHTTPServer
 
 from .database import initialize
 from .http_server import Handler
-from .printer_service import PrinterService
+from .printer_manager import PrinterManager
 
 
 def main():
@@ -23,7 +23,7 @@ def main():
         (os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "49173"))),
         Handler,
     )
-    printer = PrinterService()
+    printer = PrinterManager()
     server.printer_service = printer
     printer_logger = logging.getLogger("src.printer_service")
     if not printer_logger.handlers:

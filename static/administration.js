@@ -1,3 +1,4 @@
+import { initPrinterAdmin } from './printer-admin.js';
 import { t, th, tn, getLocale } from './i18n.js';
 import { $, esc, request } from './core.js';
 
@@ -68,6 +69,7 @@ async function loadApplicationInfo() {
 }
 function initAdministration({onMaterialsChanged}) {
   materialsChanged=onMaterialsChanged;
+  initPrinterAdmin();
   $('#admin-info-refresh').onclick=loadApplicationInfo;
   $('#material-type-cancel').onclick=resetMaterialTypeForm;
   $('#material-type-form').onsubmit=async event=>{
@@ -112,7 +114,7 @@ function initAdministration({onMaterialsChanged}) {
 export { initAdministration, loadMaterialTypeAdmin, loadApplicationInfo, loadVersionInfo, loadDatabaseStatus, openAdministrationSection };
 
 function openAdministrationSection(hash) {
-  const targets={language:'admin-language','build-plates':'build-plates-view',materials:'admin-materials',categories:'admin-categories',info:'admin-info'};
+  const targets={printers:'admin-printers',language:'admin-language','build-plates':'build-plates-view',materials:'admin-materials',categories:'admin-categories',info:'admin-info'};
   const key=hash.replace(/^#admin\//,'');
   if(!Object.hasOwn(targets,key))return;
   const target=targets[key];

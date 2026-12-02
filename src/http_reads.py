@@ -16,6 +16,7 @@ from .file_archive import apply_estimates, get_file, storage_path
 from .i18n import choose_language, locale_asset, translated_value
 from .label_templates import list_templates
 from .planning import planning_overview
+from .printer_profiles import MODELS, profiles
 from .three_mf import extract_3mf
 from .validation import FIELDS
 
@@ -23,6 +24,9 @@ from .validation import FIELDS
 class ReadRoutes:
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/printers":
+            with closing(connect()) as conn:
+                return self.respond(200, {"models": MODELS, "profiles": profiles(conn)})
         if path == "/api/printers/status":
             service = getattr(self.server, "printer_service", None)
             result = (
@@ -464,6 +468,11 @@ class ReadRoutes:
             "/inventory.js": ("inventory.js", "text/javascript; charset=utf-8"),
             "/ams-graphics.js": ("ams-graphics.js", "text/javascript; charset=utf-8"),
             "/printer-sync.js": ("printer-sync.js", "text/javascript; charset=utf-8"),
+            "/printer-admin.js": ("printer-admin.js", "text/javascript; charset=utf-8"),
+            "/printer-graphics.js": (
+                "printer-graphics.js",
+                "text/javascript; charset=utf-8",
+            ),
             "/printer-page.js": ("printer-page.js", "text/javascript; charset=utf-8"),
             "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
             "/consumption.js": ("consumption.js", "text/javascript; charset=utf-8"),

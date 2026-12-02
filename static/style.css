@@ -576,3 +576,47 @@ dialog:modal{overflow:auto;overscroll-behavior:contain}
 .shelf-roll{position:relative;display:block;width:45px;height:76px;border-inline:5px solid #77798a;border-radius:5px;background:repeating-linear-gradient(90deg,transparent 0 2px,#0003 2px 3px),linear-gradient(180deg,#fff3,transparent 35%,#0005),var(--filament);box-shadow:0 4px 5px #0005}
 .shelf-roll-transparent{opacity:.65}
 .shelf-spool-name{width:100%;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Shared printer profiles and original model-family schematics. */
+#admin-printers { scroll-margin-top:24px; }
+#printer-admin-controls { border:0;padding:0;margin:0;min-width:0; }
+#printer-admin-controls:disabled { opacity:.65; }
+.printer-model-picker { display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px;margin:18px 0; }
+.printer-model-option { position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 8px;border:1px solid var(--border,#44475a);border-radius:12px;cursor:pointer;background:#282a36; }
+.printer-model-option:has(input:checked) { border-color:#bd93f9;background:#343145;box-shadow:0 0 0 1px #bd93f9; }
+.printer-model-option:focus-within { outline:2px solid #50fa7b;outline-offset:3px; }
+.printer-model-option input { position:absolute;top:8px;left:8px;width:auto;accent-color:#bd93f9; }
+.printer-model-option > span:not(.printer-model-art) { font-size:11px;color:#a6acc5; }
+.printer-model-art { width:100%;max-width:120px; }
+.printer-model-art svg { display:block;width:100%;height:auto; }
+.printer-profile-card { display:flex;align-items:center;gap:18px;border:1px solid #44475a;border-radius:12px;padding:16px;margin:14px 0;background:#282a36; }
+.printer-profile-illustration { width:104px;flex-shrink:0; }
+.printer-profile-illustration svg { display:block;width:100%; }
+.printer-profile-copy { min-width:0;flex:1;overflow-wrap:anywhere; }
+.printer-profile-copy h4 { margin:5px 0;font-size:18px; }
+.printer-profile-copy p { margin:6px 0; }
+.printer-profile-actions { display:flex;flex-wrap:wrap;gap:8px; }
+.printer-profile-editor-heading { display:flex;align-items:center;gap:20px; }
+#printer-profile-preview { width:90px; }
+#printer-profile-preview svg { display:block;width:100%; }
+.printer-profile-advanced { padding:16px;border:1px solid #44475a;border-radius:10px;margin:18px 0; }
+.printer-profile-advanced summary { cursor:pointer;color:#bd93f9; }
+.printer-profile-advanced .form-grid { margin:16px 0; }
+.printer-profile-enable { display:flex;align-items:center;gap:10px;margin-top:18px; }
+.printer-profile-enable input { width:auto; }
+#printer-admin-error { color:#ff5555; }
+#printer-admin-status { color:#50fa7b; }
+@media(max-width:640px) {
+  .printer-profile-card { flex-wrap:wrap;gap:12px; }
+  .printer-profile-illustration { width:72px; }
+  .printer-profile-actions { width:100%; }
+  .printer-profile-actions button { flex:1; }
+  .printer-model-picker { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+
+.printer-admin-section { margin-bottom:20px; }
+.printer-admin-section > summary { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;cursor:pointer;list-style:none;color:#bd93f9;font-weight:600; }
+.printer-admin-section > summary::-webkit-details-marker { display:none; }
+.printer-admin-section > summary::after { content:'⌄';color:#bd93f9;font-size:24px;flex-shrink:0;transition:transform .15s ease; }
+.printer-admin-section[open] > summary::after { transform:rotate(180deg); }
+.printer-admin-section > summary:focus-visible { outline:2px solid #50fa7b;outline-offset:3px; }

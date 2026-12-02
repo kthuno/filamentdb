@@ -159,6 +159,43 @@ class PrinterSyncTest(unittest.TestCase):
         with self.assertRaises(SyncConflict):
             self.apply([row, row])
 
+    def test_committed_profile_revision_rejects_old_worker_during_handover(self):
+        with database.connect() as conn:
+            conn.execute(
+                "INSERT INTO printer_profiles (id,revision,name,model,host,serial,access_code,ca_pem,port,enabled) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    "profile-a",
+                    "revision-1",
+                    "Synthetic",
+                    "x2d",
+                    "127.0.0.1",
+                    "SYNTHETIC",
+                    "synthetic",
+                    "",
+                    8883,
+                    1,
+                ),
+            )
+        self.snapshot["profile_context"] = ["profile-a", "revision-1"]
+        row = self.preview()[0]
+        with database.connect() as conn:
+            conn.execute("UPDATE printer_profiles SET revision='revision-2'")
+        with self.assertRaises(SyncConflict):
+            self.apply([row])
+        with database.connect() as conn:
+            conn.execute("UPDATE printer_profiles SET revision='revision-1'")
+        self.apply([row])
+        self.assertEqual(self.row()["color_hex"], "#FFFFFF")
+
+    def test_profile_switch_or_edit_invalidates_approval(self):
+        self.snapshot["profile_context"] = ["profile-a", "revision-1"]
+        row = self.preview()[0]
+        for context in (["profile-b", "revision-2"], ["profile-a", "revision-3"]):
+            self.snapshot["profile_context"] = context
+            with self.assertRaises(SyncConflict):
+                self.apply([row])
+        self.assertEqual(self.row()["color_hex"], "#000000")
+
     def test_mapping_validation(self):
         for mapping in (
             [],

@@ -1,162 +1,152 @@
-# Optional Bambu Lab printer connectivity
+# Bambu Lab printer connectivity
 
 [Back to README](../README.md)
 
-Phases 1 and 2 provide secure backend MQTT connectivity, allowlisted telemetry
-normalization and the read-only `/api/printers/status` endpoint. The standalone Printer page and compact Dashboard status card display these
-values. Printer appears directly below Dashboard in the primary navigation.
-No database changes, inventory deductions, printer controls, camera access,
-additional containers, or new network listeners are introduced.
-The integration is disabled by default; unrelated app health is independent of
-printer availability. Anyone with access to the application can view normalized printer status,
-including current print names.
-The existing application access boundary is unchanged; there is no new login.
+Configure shared printer profiles in **Administration → Printers**. Expand
+**Choose a model** to see available models; saved printers remain visible. Select a
+model illustration, name the printer and save it. A profile can be saved before
+its connection is configured. Edit it to enter the backend-reachable IP address
+or hostname, serial number and LAN Access code from the printer settings.
+Under **TLS certificate and port**, upload a trusted PEM certificate bundle
+(`.cer`, `.pem` or `.crt`, maximum 32 KiB). Port 8883 is the default.
+Enable **Activate this printer when saving** or use **Activate** on a saved
+profile. Exactly one profile can be active; activating another deactivates the
+previous one atomically. Save, deactivate, switch and delete take effect without
+restarting the app. A successful save means the settings were stored; inspect
+the connection status to verify TLS/MQTT connectivity.
 
-## Requirements and configuration
+The catalog includes A1 mini, A1, P1P, P1S, P2S, X1, X1 Carbon, X1E, X2D, H2S,
+H2D, H2D Pro and H2C. Illustrations are original local SVG schematics of printer
+families, not product photographs. Model selection labels the connection; it
+does not enable additional protocol capabilities or assert firmware support.
+Only X2D with AMS 2 Pro and AMS HT has been physically verified by the owner.
+Other models use the same bounded LAN status transport and remain unverified.
+See the [official P2S/H2 series overview](https://blog.bambulab.com/the-icon-redefined-meet-the-p2s-a-completely-reengineered-version-of-the-ultra-productive-p1-series/)
+and [X2D announcement](https://blog.bambulab.com/xcellence-made-simple-bambu-lab-presents-the-x2d/).
 
-The backend/container must reach the configured printer on outbound TCP 8883.
-No inbound internet port forwarding, privileged container, host networking,
-Docker socket access, database grants, or nginx changes are needed.
-Actual Docker-to-printer routing has not been physically verified. The owner
-must check connectivity from the deployment environment before proceeding.
-Only the supplied proof of concept verifies X2D, AMS 2 Pro and AMS HT; other
-models and firmware remain untested. LAN Only Mode is not required by that
-proof of concept. Do not change printer operating modes automatically.
+## Requirements and storage
 
-Install the optional dependency for direct Python operation:
+The backend/container must reach the selected printer on outbound TCP 8883
+(or its explicitly configured TLS port). No inbound internet port forwarding,
+host networking, Docker socket, new database grants or nginx changes are needed.
+Do not change printer operating modes automatically. LAN access availability
+may depend on model, firmware and printer settings.
 
-```sh
-python3 -m pip install -r requirements-printer.txt
-```
+Direct Python startup requires `python3 -m pip install -r requirements-printer.txt`.
+The Docker image already includes the pinned dependency. New installations need
+no printer environment variables, runtime mounts or Compose overrides.
 
-The production image includes the pinned dependency but no credentials or CA
-bundle. Configuration uses exported environment variables for direct Python
-startup; the app does not load dotenv files. Compose uses its selected env file.
-Use placeholders in public examples; keep actual values exclusively in ignored
-local runtime files. Do not paste credentials, serials or raw reports into issues.
+Repeatable SQLite/MySQL migrations create `printer_profiles` and a one-time
+migration marker. Existing inventory and history are preserved. Profiles,
+including access codes and uploaded certificates, are stored in the application
+database. Access codes are stored without application-level encryption; protect
+the database, MySQL connection and backups as credentials. The app has no login:
+anyone with app access can change profiles. Keep its existing network boundary.
+The access code can permit more than status access on the printer, although
+this integration only subscribes to status and requests a fixed snapshot.
 
-| Variable | Meaning |
-|---|---|
-| `BAMBU_ENABLED` | `false` by default; enable with `true` |
-| `BAMBU_HOST` | Backend-reachable printer address, without URL credentials |
-| `BAMBU_PORT` | MQTT TLS port, default 8883 |
-| `BAMBU_SERIAL` | Exact certificate identity, from the printer's device information |
-| `BAMBU_ACCESS_CODE` | LAN Access Code from printer network settings |
-| `BAMBU_ACCESS_CODE_FILE` | Alternative backend-readable ASCII secret file |
-| `BAMBU_CA_FILE` | Backend/container path to the independently trusted CA bundle |
-| `BAMBU_RUNTIME_DIRECTORY` | Compose-only source directory, default `./local/printer` |
+The profile API returns serial numbers and host addresses for editing but never
+returns access codes or certificate contents. Empty code/certificate fields on
+edit retain the stored values. Delete the profile to erase its stored credentials
+from the live database; historical backups may retain them. Credentials are
+never placed in localStorage. Original telemetry remains in bounded memory only.
 
-Supply exactly one credential source. Secret files are limited to 1024 bytes;
-a trailing newline is accepted. Credentials are not persisted to the database.
-An access code can permit more than status access on the printer; protect it
-accordingly. Environment credentials can be visible to Docker administrators
-through container inspection. Secret files avoid placing the code in container
-environment values. Protect the env file with mode 600.
+## Profile API
 
-## CA installation and maintenance
+`GET /api/printers` returns the model catalog and redacted `profiles`, including
+`id`, `revision`, `name`, `model`, `host`, `serial`, `port`, `enabled`,
+`has_access_code` and `has_certificate`. `POST /api/printers` creates a profile.
+`PUT /api/printers/{id}` replaces editable fields and requires the opening
+`revision`; `DELETE /api/printers/{id}` requires `{revision}`. Stale revisions
+return HTTP 409. Writes retain the existing same-origin checks and shared write
+transaction boundary. Activating a profile also changes the previous active
+profile's revision, preventing a stale editor from silently reactivating it.
 
-The manufacturer bundle is deliberately not redistributed in the repository or
-image. Official source: Bambu Studio's
-[`resources/cert/printer.cer`](https://github.com/bambulab/BambuStudio/blob/f75448910c279287556ff8347606c87138c22347/resources/cert/printer.cer).
-Pinned upstream commit: `f75448910c279287556ff8347606c87138c22347`.
-Expected SHA-256:
+Create/update fields are `name`, model catalog `model` ID, `host`, `serial`,
+`access_code`, `ca_pem`, integer `port` and boolean `enabled`. Connection fields
+may be empty for an inactive draft; activation requires all of them. Empty
+`access_code`/`ca_pem` on update preserve stored values. Responses use no-store
+caching. Updating printer profiles never synchronizes inventory slots or changes
+filament, consumption or print records.
+
+## Trusted certificate installation
+
+The manufacturer bundle is not redistributed in the repository or image.
+Obtain it independently of the printer from the pinned official Bambu Studio
+[source](https://github.com/bambulab/BambuStudio/blob/f75448910c279287556ff8347606c87138c22347/resources/cert/printer.cer),
+commit `f75448910c279287556ff8347606c87138c22347`. Expected SHA-256:
 `36f2bcee347ec7adce719b5fd350099591a4d3d0ec4e039c7019890d78e152a0`.
 The file contains five PEM certificates despite its `.cer` extension.
-There is no established certificate-specific redistribution permission in this
-review; Bambu Studio's repository license is not treated as sufficient evidence
-for separately redistributing this bundle.
+Download the raw file to your computer, independently verify its checksum, then
+upload it in Administration. Existing owners can upload their already trusted
+`ca.pem`. No private key is needed or accepted. Never obtain a trust anchor from
+an unverified printer. The server validates PEM parsing before saving; the live
+TLS connection still checks certificate validity, chain and exact serial CN.
 
-Download from the pinned official HTTPS URL independently of any printer
-connection. Never establish trust by fetching certificates from an unverified
-printer. Run these commands on the Docker daemon host (or in the corresponding
-host directory when using a remote Docker context):
+For updates, independently review a new official upstream commit, certificate
+subjects/validity and checksum. Upload the reviewed replacement and save the
+profile; its connection restarts with a fresh telemetry cache. Trust is never
+updated automatically or bypassed after a validation failure.
 
-```sh
-mkdir -p local/printer
-curl --fail --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/bambulab/BambuStudio/f75448910c279287556ff8347606c87138c22347/resources/cert/printer.cer \
-  -o local/printer/ca.candidate
-python3 - <<'PYTHON'
-import hashlib
-from pathlib import Path
-candidate = Path('local/printer/ca.candidate')
-expected = '36f2bcee347ec7adce719b5fd350099591a4d3d0ec4e039c7019890d78e152a0'
-if hashlib.sha256(candidate.read_bytes()).hexdigest() != expected:
-    raise SystemExit('CA checksum mismatch; do not install')
-candidate.replace('local/printer/ca.pem')
-PYTHON
-chmod 644 local/printer/ca.pem
-```
+## Migration from environment settings
 
-The host directory must be traversable and CA readable by container UID 10001.
-If using a secret file, create it using a trusted local editor without putting
-the code in shell history. On Linux, restrict directory/file ownership to UID
-10001, use directory mode 700 and secret-file mode 400. Host administrators
-retain administrative access. Adapt equivalent ACLs for other hosts and verify
-readability as the actual container user; do not make secrets world-readable.
-The entire runtime directory is mounted read-only and excluded from Git and
-Docker build contexts. Keep only the required runtime files there.
-
-For controlled updates, review a new official upstream commit, certificate
-subjects/validity and checksum independently. Save the previous trusted bundle
-outside the mounted directory, verify the candidate checksum, replace `ca.pem`
-atomically and restart/recreate the app. A new app release is not required.
-Never update trust automatically at startup. Rollback consists of restoring the
-previous verified bundle and restarting; an expired or revoked trust anchor
-must not be restored merely to bypass a validation failure. No OS trust store
-changes or partial-chain trust are used.
-
-## Docker setup and owner validation
-
-Add the variables to your existing private deployment env file; preserve its
-existing database and other settings. For secret-file authentication set
-`BAMBU_ACCESS_CODE_FILE=/run/filament-printer/access-code` and leave
-`BAMBU_ACCESS_CODE` empty. The default container CA path is
-`/run/filament-printer/ca.pem`. Enable explicitly with `BAMBU_ENABLED=true`.
-
-Combine the opt-in override with the environment's existing Compose files.
-For a MySQL deployment, the owner can review and deliberately run:
+On the first upgraded startup, keep the existing exported `BAMBU_*` variables
+and, for Docker, the legacy environment forwarding plus its CA/secret mount.
+The former `compose.printer.yaml` is no longer shipped. If migration has not yet
+completed, preserve a private copy of that override before upgrading. In an
+existing checkout it can be recovered from the previous release:
 
 ```sh
-docker compose --env-file .env.mysql -f compose.yaml -f compose.mysql.yaml -f compose.printer.yaml config --quiet
-docker compose --env-file .env.mysql -f compose.yaml -f compose.mysql.yaml -f compose.printer.yaml up --build --detach --wait
+mkdir -p local
+git show a96af6f:compose.printer.yaml > local/compose.printer-migration.yaml
 ```
 
-For SQLite omit `-f compose.mysql.yaml` and select the appropriate env file.
-Do not switch an existing MySQL deployment to SQLite.
-For ordinary `python3 -m src.deploy --no-push` deployments, set
-`COMPOSE_FILE=compose.yaml:compose.mysql.yaml:compose.printer.yaml` in the private
-MySQL deployment env file. The deployment script honors this setting for
-validation, build/start and optional image lookup. Without the printer override,
-recreating the app removes its printer environment and CA/secret mount.
-These commands recreate the application; they are manual owner actions, not automated validation.
-No volume deletion or VERSION change is needed.
+Temporarily use `compose.yaml:compose.mysql.yaml:local/compose.printer-migration.yaml`
+in `COMPOSE_FILE` for a MySQL installation (omit `compose.mysql.yaml` only when
+already using SQLite). Preserve the existing runtime directory setting and
+credentials for that first upgraded startup. Startup imports
+a valid enabled legacy configuration into a generic **Bambu Lab** profile,
+including the existing code and CA bytes, within a database transaction. Select
+the actual model later in Administration; migration does not guess it from the
+serial. No legacy values are included in responses or logs. An invalid legacy
+configuration logs only `printer_legacy_import_error`; correct it or create the
+profile through Administration. Import never overwrites existing profiles.
 
-Validate from the actual running container by observing only sanitized events:
+After confirming the saved profile and connection in Administration, remove
+`BAMBU_ENABLED`, `BAMBU_HOST`, `BAMBU_PORT`, `BAMBU_SERIAL`, `BAMBU_ACCESS_CODE`,
+`BAMBU_ACCESS_CODE_FILE`, `BAMBU_CA_FILE` and `BAMBU_RUNTIME_DIRECTORY` from the
+private deployment env file. Remove the private migration override (and any stale
+`compose.printer.yaml` reference) from `COMPOSE_FILE`,
+keeping the environment's existing database selection (for example,
+`compose.yaml:compose.mysql.yaml`). Recreate the application through the normal
+deployment workflow when ready to remove the old container environment/mount.
+After recreating the app without the old mount and confirming the stored profile
+still connects, the former certificate/secret directory and private migration
+override can be removed from the server. New setups configure profiles directly
+in Administration and do not need this transition.
+No automatic edit to private env files or production deployment is performed.
+A persistent migration marker prevents deleted/deactivated profiles from being
+restored by stale environment values on a later restart.
 
-```sh
-docker logs --since 5m filamentdb
-```
+## Connection status and owner validation
 
-Expected progression: `printer_connecting`, `printer_subscribing`,
-`printer_connected`. Connected means TLS identity validation, MQTT authentication,
-and successful subscription, followed by the fixed `pushall` request; it does
-not yet demonstrate usable normalized telemetry or physical print success.
-Power the printer off and on manually: automatic reconnection should restore
-subscription and request a new snapshot without restarting Filament DB.
-Check that inventory remains available throughout. A container healthcheck
-intentionally does not probe the printer.
+The Printer page and compact Dashboard card show the selected printer name and
+normalized status. The administration list offers a refresh button. No printer
+controls, camera access, inventory deductions or new network listeners are added.
+Printer availability does not affect app health. Anyone with app access can view
+normalized status, including current print names.
 
-`printer_certificate_error` requires checking the independently trusted CA,
-certificate validity, configured identity and backend system clock. Do not
-turn off verification. `printer_authentication_error` requires checking the
-access code. `printer_configuration_error` requires checking required values,
-file paths/readability and mutually exclusive credential sources. These errors
-stop retries until the application is restarted with corrected configuration.
-`printer_reconnecting` covers timeout, powered-off printer and temporary network
-failures. Retry delay grows from about 2 seconds to at most 120 seconds with
-jitter. Events are logged at most once per minute per code.
-Set `BAMBU_ENABLED=false` and recreate/restart to disable the integration.
+Expected events are `printer_connecting`, `printer_subscribing`, and
+`printer_connected`. Connected means TLS identity validation, MQTT authentication
+and successful subscription; it does not verify physical printing.
+Certificate/authentication/configuration failures stop retries. Correct the
+profile and save to restart its connection. Temporary outages retry with jitter
+from about 2 seconds to at most 120 seconds. Events are logged at most once per
+minute per code and contain no raw payloads or third-party errors.
+
+The owner performs visual checks and physical connection/off-on checks. Automated
+tests use disposable databases and synthetic loopback TLS/MQTT brokers; they never
+connect to a real printer or inspect production settings.
 
 ## Transport security and dependency maintenance
 
@@ -221,8 +211,9 @@ It uses the existing app access boundary, JSON responses and `Cache-Control:
 no-store`; no login or new listener is introduced. It does not open a database
 connection, publish commands, or create inventory, print or archive records.
 Disabled installations return `{"enabled": false, "printers": []}`. Enabled
-installations expose one entry with the application-owned ID `primary`, never
-a serial-derived identifier. The schema allows additional printers in future.
+installations expose one entry with the application-owned ID `primary`, plus
+`profile_id`, configured `name`, and `configured_model`; none derive from a serial.
+Only the active profile supplies telemetry. Switching profiles clears the cache.
 
 Each entry contains:
 
@@ -288,8 +279,8 @@ The owner has also validated fresh idle telemetry, temperatures, two AMS units
 with four-slot and single-slot layouts, and stale-data expiry/recovery after a
 power cycle. Active and completed print telemetry has not yet been physically
 validated; those cases remain covered by synthetic tests only.
-For owner validation, rebuild
-with the existing opt-in Compose files, then inspect `/api/printers/status`
+For owner validation, deploy with the environment’s normal database selection,
+activate a profile in Administration, then inspect `/api/printers/status`
 locally. Do not paste the response publicly: it can contain private print names.
 Check printing/idle/finished, AMS slot changes and stale/offline states. No raw
 MQTT diagnostic capture is provided or needed.
@@ -316,8 +307,8 @@ Manual UI validation should cover navigation/deep links, disabled integration,
 idle/printing/completed state, printer power-off and reconnection, unavailable
 fields, loaded/empty AMS slots, and narrow/mobile layouts in each interface
 language. Active/completed prints have not yet been physically validated by the
-owner; automated synthetic tests cover those states. No service, schema, port,
-secret or configuration changes are required for this interface addition.
+owner; automated synthetic tests cover those states. Profile administration uses
+the database tables and credential storage described above.
 
 ## Validation record — 2026-12-01
 
@@ -401,7 +392,7 @@ The workflow does not identify a physical spool automatically; the owner must
 verify that the mapped inventory spool is the roll actually loaded.
 
 The mapping is stored only in this browser under
-`filamentdb.printer-location-mapping`. It is not shared across browsers or devices,
+`filamentdb.printer-location-mapping.<profile_id>`. Each saved printer has its own mapping; the old unscoped key is not reused for new profiles. It is not shared across browsers or devices,
 contains only application location IDs and local AMS IDs, and is separate from
 printer display aliases. Every AMS and location may be mapped only once. Printer
 slot 0 corresponds to inventory slot 1, and so on. Only AMS inventory locations
@@ -415,7 +406,7 @@ existing app access boundary and same-origin write checks. There is no generic
 MQTT command interface and no printer write operation.
 
 The signature is process-local HMAC-SHA256 with a random backend key. Approval
-expires after 120 seconds and is invalid after backend restart. At apply time,
+expires after 120 seconds and is invalid after backend restart or profile revision/selection change. At apply time,
 the server checks fresh telemetry, occupied source slots, matching reported
 color/material, current inventory spool identity, original color/material,
 location kind and archived state. All rows are checked before any write, within
@@ -426,6 +417,6 @@ rather than retrying an old approval automatically.
 Only color codes change: color names, material, weights, price, notes, locations,
 active-slot labels, QR identity and consumption/print history are preserved.
 Printer percentage estimates never become inventory grams. Empty printer slots
-never empty, move or archive inventory rolls. No database migration, new grants,
-service, secret, port or container configuration is needed. Browser mapping
+never empty, move or archive inventory rolls. Color synchronization itself needs no additional database tables, grants,
+services, secrets, ports or container configuration. Browser mapping
 storage failure is reported inline; synchronization is never automatic.

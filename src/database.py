@@ -12,6 +12,7 @@ from .locations import sync_ams_slots
 from .material_profiles import initialize as initialize_material_profiles
 from .material_profiles import seed as seed_material_profiles
 from .materials import seed_materials
+from .printer_profiles import initialize as initialize_printer_profiles
 
 
 def connect(*, readonly=False):
@@ -42,6 +43,7 @@ def initialize():
             initialize_knowledge(conn, mysql=True)
             initialize_material_profiles(conn, mysql=True)
             initialize_label_templates(conn, mysql=True)
+            initialize_printer_profiles(conn, mysql=True)
             conn.commit()
             mysql_backend.seed(conn)
             seed_materials(conn)
@@ -282,5 +284,6 @@ def initialize():
         initialize_knowledge(conn)
         initialize_material_profiles(conn)
         initialize_label_templates(conn)
+        initialize_printer_profiles(conn)
         seed_material_profiles(conn)
         sync_ams_slots(conn, migrating=True)

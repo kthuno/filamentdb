@@ -92,6 +92,7 @@ def compare(conn, snapshot, payload):
                 (place["id"], index + 1),
             ).fetchone()
             row = {
+                "profile_context": snapshot.get("profile_context"),
                 "unit_id": unit_id,
                 "slot_id": str(index),
                 "location_id": place["id"],
@@ -124,6 +125,15 @@ def compare(conn, snapshot, payload):
 
 def apply_colors(conn, snapshot, payload):
     fresh(snapshot)
+    context = snapshot.get("profile_context")
+    if context is not None:
+        # A profile commit can precede its worker replacement. Reject approvals
+        # from that old worker even in this short handover window.
+        active = conn.execute(
+            "SELECT id,revision FROM printer_profiles WHERE enabled=1"
+        ).fetchone()
+        if active is None or context != [active["id"], active["revision"]]:
+            raise SyncConflict(ERROR)
     if (
         not isinstance(payload, dict)
         or set(payload) != {"rows"}
@@ -142,6 +152,7 @@ def apply_colors(conn, snapshot, payload):
         if (
             not hmac.compare_digest(token, signature(row))
             or row.get("selectable") is not True
+            or row.get("profile_context") != snapshot.get("profile_context")
         ):
             raise SyncConflict(ERROR)
         if not 0 <= time.time() - row["issued_at"] <= 120 or row["filament_id"] in seen:

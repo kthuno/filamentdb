@@ -26,13 +26,16 @@ class PacketTooLarge(OSError):
     """MQTT remaining length exceeds the application's bounded packet limit."""
 
 
-def tls_context(ca_file):
+def tls_context(ca_file=None, *, ca_pem=None):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False  # Replaced by mandatory exact CN validation.
     context.verify_mode = ssl.CERT_REQUIRED
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
-        context.load_verify_locations(cafile=ca_file)
+        if ca_pem is not None:
+            context.load_verify_locations(cadata=ca_pem)
+        else:
+            context.load_verify_locations(cafile=ca_file)
     except (OSError, ssl.SSLError):
         raise PrinterConfigurationError("invalid_ca_bundle") from None
     return context
@@ -56,7 +59,11 @@ class BambuTransport(mqtt.Client):
         self._subscription = None
         self._report = f"device/{settings.serial}/report"
         self._request = f"device/{settings.serial}/request"
-        self.tls_set_context(tls_context(settings.ca_file))
+        self.tls_set_context(
+            tls_context(ca_pem=settings.ca_pem)
+            if hasattr(settings, "ca_pem")
+            else tls_context(settings.ca_file)
+        )
         self.username_pw_set("bblp", settings.access_code)
         self.connect_timeout = 5
         self.max_queued_messages_set(1)

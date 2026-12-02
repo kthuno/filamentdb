@@ -275,6 +275,21 @@ class PrinterTransportTest(unittest.TestCase):
         self.assertNotIn("synthetic-camera-secret", repr(events))
         self.assertIsInstance(client.socket(), ssl.SSLSocket)
 
+    def test_saved_pem_settings_use_the_same_verified_wire_transport(self):
+        from src.printer_profiles import SavedSettings
+
+        broker = self.broker()
+        settings = SavedSettings(
+            "127.0.0.1", SERIAL, SECRET, self.certs.ca_file.read_text(), broker.port
+        )
+        events = []
+        client = BambuTransport(settings, events.append)
+        self.addCleanup(client.close)
+        client.open()
+        self.pump(client, lambda: broker.ready.is_set())
+        self.assertIn("connected", events)
+        self.assertIn(SECRET.encode(), broker.received[0][1])
+
     def test_negative_tls_cases_never_send_connect_and_close_socket(self):
         for case in (
             "untrusted",
