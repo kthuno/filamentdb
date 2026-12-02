@@ -38,6 +38,17 @@ a loopback MQTT broker. Tests never require a physical printer or manufacturer
 CA bundle. The printer runtime dependency is optional for direct app startup
 when the integration is disabled. See [printer integration](printer-integration.md).
 
+The test requirements automatically select `cryptography==48.0.1` for Intel
+macOS (`darwin` / `x86_64`) and `cryptography==50.0.2` elsewhere, including Apple
+Silicon and Linux. Use the same installation command on all platforms; no tests
+are skipped. The marker follows the Python process architecture, so an Intel
+Python running through Rosetta also selects the Intel-compatible version.
+Version 49 removed Intel macOS support; retain a compatible Intel pin when
+reviewing dependency updates, including Dependabot PRs. This affects local test
+installation, not the application's runtime dependencies. See the
+[upstream compatibility changes](https://cryptography.io/en/50.0.2/changelog/#v49-0-0)
+and [Python environment markers](https://packaging.python.org/en/latest/specifications/dependency-specifiers/#environment-markers).
+
 ## Automated checks
 
 ```sh
