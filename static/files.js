@@ -9,7 +9,7 @@ let archiveBusy = false;
 let archiveEstimateDraft = {};
 let archiveEstimatePlateIndex = 0;
 function bambuStudioUrl(id) {
-  const download=new URL(`/api/files/${id}/download`,window.location.href);
+  const download=new URL(`/api/files/${id}/download.3mf`,window.location.href);
   return 'bambustudioopen://'+encodeURIComponent(download.href);
 }
 function renderFileArchive() {

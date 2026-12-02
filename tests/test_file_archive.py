@@ -121,6 +121,11 @@ class FileArchiveTest(unittest.TestCase):
             self.assertIn("attachment;", response.headers["Content-Disposition"])
             self.assertIn("Model%20%C3%A6.3mf", response.headers["Content-Disposition"])
             self.assertEqual(response.headers["Cache-Control"], "no-store")
+        # Studio determines the format from the URL suffix before downloading.
+        with self.request(path + "/download.3mf") as response:
+            self.assertEqual(response.read(), self.content)
+            self.assertIn("attachment;", response.headers["Content-Disposition"])
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
         preview = json.load(self.request(path + "/preview"))
         self.assertEqual(preview["name"], "My model")
         payload = self.project_payload(preview)
@@ -153,7 +158,7 @@ class FileArchiveTest(unittest.TestCase):
         self.assertEqual(kept["note"], payload["note"])
         self.assertEqual(list(file_archive.archive_root().iterdir()), [])
         self.assertEqual(json.load(self.request("/api/files")), [])
-        for suffix in ("", "/download", "/preview"):
+        for suffix in ("", "/download", "/download.3mf", "/preview"):
             self.rejected(path + suffix, status=404)
         self.rejected(path, "PUT", {"name": "Missing", "note": ""}, 404)
         self.rejected(path, "DELETE", status=404)

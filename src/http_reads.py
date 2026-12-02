@@ -186,7 +186,7 @@ class ReadRoutes:
                     return self.respond(404, {"error": "Filen findes ikke længere."})
                 if len(parts) == 3:
                     return self.respond(200, result)
-                if parts[3] not in {"download", "preview", "image"}:
+                if parts[3] not in {"download", "download.3mf", "preview", "image"}:
                     return self.respond(404, {"error": "Ikke fundet"})
                 row = conn.execute(
                     "SELECT storage_key FROM archive_files WHERE id=?", (int(parts[2]),)
@@ -204,7 +204,7 @@ class ReadRoutes:
                     return self.respond(
                         500, {"error": "Originalfilen kunne ikke læses."}
                     )
-            if parts[3] == "download":
+            if parts[3] in {"download", "download.3mf"}:
                 return self.respond(
                     200,
                     content,
