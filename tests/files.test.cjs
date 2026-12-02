@@ -49,7 +49,7 @@ test('file details show all plates, unknown estimates, notes and project referen
   assert.match(html,/Ikke angivet/);
   assert.equal(node('#file-note').value,'Brim\n<my notes>');
   assert.equal(node('#file-download').href,'/api/files/7/download');
-  assert.equal(node('#file-open-bambu').href,'bambustudioopen://https%3A%2F%2Ffilament.example%2Fapi%2Ffiles%2F7%2Fdownload');
+  assert.equal(node('#file-open-bambu').href,'bambustudioopen://https%3A%2F%2Ffilament.example%2Fapi%2Ffiles%2F7%2Fdownload.3mf');
   assert.match(node('#file-projects').innerHTML,/data-linked-project="42"/);
   assert.match(node('#file-projects').innerHTML,/&lt;Project&gt;/);
   assert.equal(node('#file-dialog').open,true);
@@ -286,12 +286,12 @@ test('archive thumbnails use local images and follow the selected print plate wi
 test('Bambu Studio handoff encodes the original same-origin URL and leaves archive state unchanged', () => {
   context.window.location.href='https://filament.example:8443/#files/7';
   const url=vm.runInContext('bambuStudioUrl(7)',context);
-  assert.equal(decodeURIComponent(url.slice('bambustudioopen://'.length)),'https://filament.example:8443/api/files/7/download');
+  assert.equal(decodeURIComponent(url.slice('bambustudioopen://'.length)),'https://filament.example:8443/api/files/7/download.3mf');
   vm.runInContext('archivedFiles=[fixture]; renderFileArchive()',context);
   assert.ok(node('#files-list').innerHTML.includes('href="'+url+'"'));
   assert.match(node('#files-list').innerHTML,/Åbn i Bambu Studio/);
   assert.equal(context.fixture.filename,'Test æ.3mf');
   context.window.location.href='http://127.0.0.1:49173/#files';
-  assert.equal(vm.runInContext('bambuStudioUrl(7)',context),'bambustudioopen://http%3A%2F%2F127.0.0.1%3A49173%2Fapi%2Ffiles%2F7%2Fdownload');
+  assert.equal(vm.runInContext('bambuStudioUrl(7)',context),'bambustudioopen://http%3A%2F%2F127.0.0.1%3A49173%2Fapi%2Ffiles%2F7%2Fdownload.3mf');
   context.window.location.href='https://filament.example/#files';
 });

@@ -5,6 +5,7 @@
 - [Uploads, metadata, and estimates](#uploads-metadata-and-estimates)
 - [Images from 3MF files](#images-from-3mf-files)
 - [Print history per file](#print-history-per-file)
+- [Open in Bambu Studio on macOS](#open-in-bambu-studio-on-macos)
 
 ## Uploads, metadata, and estimates
 
@@ -26,6 +27,7 @@ API:
 - `PUT /api/files/{id}`: `{ "name": "Title", "note": "My notes", "plate_estimates": { "1": { "estimated_seconds": 7200, "estimated_grams": 250.5 } } }`. Optional `plate_estimates` uses file plate IDs as keys; omitting it preserves existing estimates. `{}` resets all estimates to original metadata; `null` for a single field uses its source value. Time is an integer from 0 to 100,000,000 seconds; consumption is a finite number from 0 to 1,000,000 grams. Original bytes/metadata remain unchanged; upload changed contents as a new entry.
 - `DELETE /api/files/{id}`: deletes the entry, unlinks projects, and removes the original after database commit.
 - `GET /api/files/{id}/download`: original bytes as an attachment with the original filename.
+- `GET /api/files/{id}/download.3mf`: the same original attachment, with the URL suffix required by Bambu Studio.
 - `GET /api/files/{id}/preview`: metadata/thumbnail for a new draft without creating a project.
 
 Projects accept optional `archive_file_id`; the file must exist and match the metadata SHA-256. Older clients omitting it during edits preserve the existing link. Writes use the app's shared transaction lock. Failed uploads roll back new files/rows. Deletion removes files only after commit; crashes or missing delete permissions can leave unreferenced files on disk. Delete errors are logged. A hard stop during upload can also leave an unreferenced file; the app serves only files with database records.
@@ -64,3 +66,31 @@ the application is unavailable or the handoff does not work. The link targets
 macOS; Windows and Linux protocol handlers are not covered. No additional
 server process, port, secret, browser extension or infrastructure is required.
 The actual application handoff and file import require manual verification.
+
+### Private certificate authorities on macOS
+
+Bambu Studio checks the download URL's filename before fetching it, so the
+handoff uses `/api/files/{id}/download.3mf`. A URL without the `.3mf` suffix can
+produce **Download failed, unknown file format** even for a valid archived file.
+
+For HTTPS served by a private CA, Bambu Studio's OpenSSL certificate store may
+need the root CA in addition to macOS Keychain trust. In the verified macOS
+Bambu Studio 02.09.02.62 setup, adding the trusted root CA to
+`/etc/ssl/cert.pem` resolved **Importing to Bambu Studio failed**; setting
+`SSL_CERT_FILE` alone did not resolve it. A failed TLS handshake may leave no
+request in nginx's access log.
+
+This is a manual client configuration change on each affected Mac, requiring
+administrator access. App deployment does not install CA certificates. Obtain
+the root CA's public certificate in PEM format from your CA administrator,
+verify its identity, and back up the existing bundle before adding it. Use the
+root CA certificate, not the wildcard server certificate or any private key:
+
+```sh
+sudo cp -p /etc/ssl/cert.pem /etc/ssl/cert.pem.backup
+{ printf '\n'; cat /path/to/trusted-root-ca.pem; } | sudo tee -a /etc/ssl/cert.pem >/dev/null
+```
+
+Quit Bambu Studio completely and restart it normally before retrying. Keep
+certificate verification enabled and keep certificates outside the repository.
+If the handoff still fails, download the file and open it manually.

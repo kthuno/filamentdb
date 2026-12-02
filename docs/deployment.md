@@ -31,6 +31,10 @@ paths with your own values. Configure DNS and provide a certificate trusted by
 your clients before enabling the HTTPS server. Keep your actual host
 configuration, certificates, and private keys outside this repository.
 
+For private CAs, Bambu Studio on macOS may also need a manual client-side
+[OpenSSL trust-store update](file-archive.md#private-certificate-authorities-on-macos).
+Browser trust alone may not be sufficient for archive downloads into Bambu Studio.
+
 Add these server blocks to a file included in your existing nginx `http`
 context, or merge the relevant directives into your existing server blocks.
 No custom snippet files or additional nginx container are required.
