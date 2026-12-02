@@ -63,3 +63,17 @@ test('mapping changes invalidate existing comparison without changing inventory'
   assert.equal(f.nodes.get('#printer-sync-preview').innerHTML,'');
   assert.equal(f.calls.filter(call=>call.url==='/api/printers/colors').length,0);
 });
+
+test('printer switches clear approvals and keep saved mappings separate for each profile',async()=>{
+  const f=await fixture();
+  f.data.printers[0].profile_id='profile-a';
+  await f.api.openPrinterSync(f.data);
+  await f.nodes.get('#printer-sync-compare').onclick();
+  assert.ok(f.storage.has('filamentdb.printer-location-mapping.profile-a'));
+  f.data.printers[0].profile_id='profile-b';
+  await f.api.openPrinterSync(f.data);
+  assert.equal(f.nodes.get('#printer-sync-preview').innerHTML,'');
+  assert.equal(f.nodes.get('#printer-sync-apply').hidden,true);
+  await f.nodes.get('#printer-sync-compare').onclick();
+  assert.ok(f.storage.has('filamentdb.printer-location-mapping.profile-b'));
+});

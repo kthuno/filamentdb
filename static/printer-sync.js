@@ -3,6 +3,8 @@ import { t, th } from './i18n.js';
 import { load } from './actions.js';
 
 const mappingKey = 'filamentdb.printer-location-mapping';
+let profileKey = '';
+function storageKey() { return mappingKey + (profileKey ? '.' + profileKey : ''); }
 let units = [];
 let places = [];
 let preview = [];
@@ -22,13 +24,19 @@ function readMappings() {
 }
 function savedMappings() {
   try {
-    const value = JSON.parse(localStorage.getItem(mappingKey) || '[]');
+    const value = JSON.parse(localStorage.getItem(storageKey()) || '[]');
     return Array.isArray(value) ? value.filter(item => item && typeof item.unit_id === 'string' && Number.isInteger(item.location_id)).slice(0,16) : [];
   } catch { return []; }
 }
 async function openPrinterSync(data) {
   const panel = $('#printer-sync-panel');
   if (!panel) return;
+  const nextProfile = data?.printers?.[0]?.profile_id || '';
+  if (nextProfile !== profileKey) {
+    profileKey = nextProfile;
+    mappingSignature = '';
+    invalidatePreview();
+  }
   currentData = data;
   panel.hidden = !data?.enabled;
   units = data?.printers?.[0]?.ams_units || [];
@@ -42,7 +50,10 @@ async function openPrinterSync(data) {
   if (!panel.open || signature === mappingSignature || busy) return;
   mappingSignature = signature;
   try {
-    places = (await request('/api/locations')).filter(place => ['ams_2_pro','ams_ht'].includes(place.kind));
+    const requestedProfile = profileKey;
+    const locations = await request('/api/locations');
+    if (requestedProfile !== profileKey) return;
+    places = locations.filter(place => ['ams_2_pro','ams_ht'].includes(place.kind));
     const saved = savedMappings();
     $('#printer-sync-mappings').innerHTML = units.map(unit => {
       const selected = saved.find(item => item.unit_id === unit.id)?.location_id;
@@ -75,14 +86,16 @@ function initPrinterSync() {
   $('#printer-sync-compare').onclick = async () => {
     setBusy(true);invalidatePreview();$('#printer-sync-error').textContent='';
     try {
+      const requestedProfile = profileKey;
       const mapping = readMappings();
       const result = await request('/api/printers/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(mapping)});
+      if (requestedProfile !== profileKey) return;
       preview = result.rows;
-      try {localStorage.setItem(mappingKey,JSON.stringify(mapping));} catch {$('#printer-sync-error').textContent=t('printer.sync.storage_error');}
+      try {localStorage.setItem(storageKey(),JSON.stringify(mapping));} catch {$('#printer-sync-error').textContent=t('printer.sync.storage_error');}
       $('#printer-sync-preview').innerHTML=renderComparison(preview);
       $('#printer-sync-apply').hidden=!preview.some(row=>row.selectable);
     } catch(error) {$('#printer-sync-error').textContent=error.message;}
-    finally {setBusy(false);}
+    finally {setBusy(false); if (mappingSignature === '') void openPrinterSync(currentData);}
   };
   $('#printer-sync-apply').onclick = async () => {
     const rows=[...$('#printer-sync-preview').querySelectorAll('input:checked')].map(input=>preview[Number(input.dataset.syncRow)]).filter(Boolean);

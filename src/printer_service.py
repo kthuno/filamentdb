@@ -22,7 +22,8 @@ PERMANENT = {
 
 
 class PrinterService:
-    def __init__(self, environ=None, transport_factory=None):
+    def __init__(self, environ=None, transport_factory=None, *, settings=None):
+        self._settings = settings
         self._environ = environ
         self._factory = transport_factory
         self._stop = threading.Event()
@@ -77,7 +78,7 @@ class PrinterService:
         if self._thread is not None:
             return
         try:
-            settings = printer_settings(self._environ)
+            settings = self._settings or printer_settings(self._environ)
         except PrinterConfigurationError:
             self._enabled = True
             self._set("configuration_error")

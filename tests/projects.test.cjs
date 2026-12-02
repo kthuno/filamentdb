@@ -178,7 +178,7 @@ test('opening the build plates route directly loads its saved plate types', asyn
 
   await vm.runInContext('switchView()',fresh);
   assert.equal(fresh.window.location.hash,'#admin/build-plates');
-  assert.deepEqual(calls,['/api/system-status','/api/material-types?details=1','/api/build-plates','/api/knowledge-categories']);
+  assert.deepEqual(calls,['/api/system-status','/api/printers','/api/printers/status','/api/material-types?details=1','/api/build-plates','/api/knowledge-categories']);
   assert.equal(query('#admin-view').hidden,false);
   assert.match(query('#build-plate-list').innerHTML,/Smooth PEI/);
 });

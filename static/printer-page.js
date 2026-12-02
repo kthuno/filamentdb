@@ -42,7 +42,7 @@ function printerIcon(kind) {
   return `<svg class="printer-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">${paths[kind] || paths.printer}</svg>`;
 }
 function printerMarkup(data, failed = false) {
-  if (!data?.enabled) return {detail:`<div class="quick-panel printer-empty"><h2>${th('printer.disabled')}</h2><p>${th('printer.disabled_help')}</p></div>`, summary:''};
+  if (!data?.enabled) return {detail:`<div class="quick-panel printer-empty"><h2>${th('printer.disabled')}</h2><p>${th('printer.disabled_help')}</p><a href="#admin/printers">${th('printer_admin.title')} ↗</a></div>`, summary:''};
   const p = data.printers?.[0];
   if (!p) return {detail:`<div class="quick-panel"><p>${th('printer.loading')}</p></div>`, summary:''};
   const connection = p.connection || {};
@@ -50,7 +50,7 @@ function printerMarkup(data, failed = false) {
   const status = failed ? t('printer.fetch_error') : statusText(p);
   const job = p.job || {};
   const temperature = p.temperatures || {};
-  const title = p.printer?.model || t('printer.title');
+  const title = p.name || p.printer?.model || p.configured_model || t('printer.title');
   const badge = `<span class="printer-status${live ? ' is-live' : ''}">${live ? th('printer.online') + ' · ' : ''}${esc(status)}</span>`;
   const numericProgress = typeof job.progress_percent === 'number' && Number.isFinite(job.progress_percent);
   const percent = numericProgress ? Math.max(0, Math.min(100, job.progress_percent)) : null;

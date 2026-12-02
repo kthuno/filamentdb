@@ -87,7 +87,9 @@ Deployment remains a separate manual operation.
 
 ## Optional printer connectivity
 
-See [Bambu Lab printer integration](docs/printer-integration.md) for the opt-in printer backend and status API,
-CA installation, runtime secrets, network requirements, and owner validation.
-The integration is disabled by default. The read-only status API is available;
-the Printer page and compact Dashboard status link use this endpoint.
+See [Bambu Lab printer integration](docs/printer-integration.md) for shared printer setup in **Administration → Printers**,
+model illustrations, activation and secure LAN status on the Printer page and Dashboard.
+New setups require no printer environment variables or Compose override. Existing
+installations import their legacy settings once; follow the migration guide before
+removing the old environment values and certificate mount. Printer access codes are
+stored in the database, so protect database access and backups as credentials.

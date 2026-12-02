@@ -17,6 +17,8 @@ from .knowledge_ai import AIError, generate_suggestion, source_context
 from .label_templates import MAX_TEMPLATE, TemplateConflict, mutate_template
 from .locations import assign_location_content, save_location, sync_ams_slots
 from .planning import save_wish
+from .printer_profiles import ProfileConflict
+from .printer_profiles import save as save_printer
 from .printer_sync import SyncConflict, apply_colors, compare
 from .prints import register_print, undo_print
 from .projects import save_project
@@ -55,6 +57,16 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         if len(parts) < 2 or parts[0] != "api":
             return None
         resource = parts[1]
+        if resource == "printers" and (
+            (len(parts) == 2 and self.command == "POST")
+            or (
+                len(parts) == 3
+                and len(parts[2]) == 32
+                and all(c in "0123456789abcdef" for c in parts[2])
+                and self.command in {"PUT", "DELETE"}
+            )
+        ):
+            return "printer_profiles", parts[2] if len(parts) == 3 else None
         if (
             resource == "printers"
             and parts == ["api", "printers", "compare"]
@@ -251,9 +263,13 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 status = self.apply_mutation(conn, resource, identity)
                 if status is None:
                     return
-                if resource != "printer_colors":
+                if resource not in {"printer_colors", "printer_profiles"}:
                     sync_ams_slots(conn)
             committed = True
+            if resource == "printer_profiles":
+                service = getattr(self.server, "printer_service", None)
+                if service is not None and hasattr(service, "reconfigure"):
+                    service.reconfigure()
             for path in self.archive_deleted:
                 try:
                     path.unlink(missing_ok=True)
@@ -267,7 +283,7 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
             self.respond(error.status, {"error": str(error)})
         except SyncConflict as error:
             self.respond(409, {"error": str(error)})
-        except TemplateConflict as error:
+        except (TemplateConflict, ProfileConflict) as error:
             self.respond(409, {"error": str(error)})
         except sqlite3.IntegrityError as error:
             if "locations.name" in str(error):
@@ -298,6 +314,9 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
 
     def apply_mutation(self, conn, resource, identity):
         """Dispatch one write within the transaction, returning its success status."""
+        if resource == "printer_profiles":
+            save_printer(conn, identity, self.read_json(), self.command)
+            return 201 if self.command == "POST" else 200
         if resource == "printer_colors":
             service = getattr(self.server, "printer_service", None)
             if service is None:

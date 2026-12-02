@@ -82,8 +82,25 @@ CDN/runtime build dependencies; attribution and dependency licenses are in
 
 ## Optional printer connectivity
 
-See [Bambu Lab printer integration](printer-integration.md) for the opt-in printer backend and status API,
-CA installation, runtime secrets, network requirements, and owner validation.
+See [Bambu Lab printer integration](printer-integration.md) for shared printer
+profiles in Administration, trusted CA uploads, legacy environment migration,
+network requirements and owner validation.
+
+`printer_profiles.py` owns schema creation, validation, optimistic revisions,
+credential retention and the redacted profile list. SQLite and MySQL migrations
+preserve inventory. The HTTP layer owns profile write transactions and applies
+connection changes only after commit. `printer_manager.py` serializes selection
+and service replacement, reads the latest committed active profile and discards
+old telemetry when its identity/revision changes. `printer_service.py` continues
+to own the bounded connection lifecycle; `bambu_transport.py` accepts either a
+legacy CA file or saved PEM bytes while retaining its chain and exact-CN gates.
+The legacy environment parser is used only for one-time startup migration in the
+application entry point's manager.
+
+`printer-admin.js` owns the private model selection/editor, profile actions and
+certificate upload. `printer-graphics.js` supplies original local SVG schematics.
+Administration loads the redacted profiles and status through explicit imports;
+no credentials are stored in browser storage or returned by a read endpoint.
 The integration is disabled by default. The read-only status API is available;
 the Printer page and compact Dashboard status link use this endpoint.
 
@@ -113,5 +130,8 @@ remain separate from the AMS device symbol.
 color-selection UI. `printer_sync.py` signs comparison rows and validates a
 color-only update against fresh telemetry and current inventory. The HTTP layer
 owns transaction/commit and uses the existing shared write serialization;
-`PrinterService.locked_snapshot()` protects telemetry during comparison and apply.
+`PrinterManager.locked_snapshot()` protects service selection and telemetry during
+comparison and apply. Signed approvals include the profile ID/revision; apply
+also checks the committed selection during the handover window. Browser mappings
+are scoped to the saved profile ID and switches invalidate existing previews.
 This explicit user action is separate from read-only background status polling.
