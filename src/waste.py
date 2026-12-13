@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from .consumption import replace_consumption_lines
+from .consumption import change_remaining, replace_consumption_lines
 
 REASONS = ("failed_print", "purge", "calibration", "other")
 
@@ -60,11 +60,7 @@ def undo_waste(conn, identity):
     for entry in conn.execute(
         "SELECT * FROM consumption WHERE waste_id=?", (identity,)
     ).fetchall():
-        updated = conn.execute(
-            "UPDATE filaments SET remaining=remaining+? WHERE id=? AND remaining+?<=weight",
-            (entry["grams"], entry["filament_id"], entry["grams"]),
-        )
-        if updated.rowcount != 1:
+        if not change_remaining(conn, entry["filament_id"], entry["grams"]):
             raise ValueError(
                 "Kan ikke gendanne en af spolerne. Kontrollér dens oprindelige vægt og restvægt."
             )

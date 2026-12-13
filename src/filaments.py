@@ -1,9 +1,17 @@
 """Individual spool creation and editing within a caller-owned transaction."""
 
+import json
 import uuid
+from hashlib import sha256
 
 from .locations import location_label
 from .validation import validate
+
+
+def spool_etag(row):
+    """Fingerprint the record as delivered to an editor, including its identity."""
+    encoded = json.dumps(dict(row), sort_keys=True, default=str).encode()
+    return '"' + sha256(encoded).hexdigest() + '"'
 
 
 def save_filament(conn, payload, identity=None):

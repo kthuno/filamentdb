@@ -3,7 +3,7 @@
 import threading
 from contextlib import closing, contextmanager
 
-from .database import connect
+from .database import connect, transaction
 from .printer_profiles import MODELS, active_settings, import_legacy
 from .printer_service import PrinterService
 
@@ -17,7 +17,7 @@ class PrinterManager:
         self._profile = None
 
     def start(self):
-        with connect() as conn:
+        with transaction() as conn:
             conn.execute("BEGIN IMMEDIATE")
             import_legacy(conn)
         self.reconfigure()

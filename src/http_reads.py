@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from .config import ROOT, VERSION
 from .database import connect
 from .designer_assets import designer_asset
+from .filaments import spool_etag
 from .file_archive import apply_estimates, get_file, storage_path
 from .i18n import choose_language, locale_asset, translated_value
 from .label_templates import list_templates
@@ -58,7 +59,7 @@ class ReadRoutes:
             from .knowledge import get_article, list_articles
 
             try:
-                with connect() as conn:
+                with closing(connect()) as conn:
                     if path == "/api/knowledge-categories":
                         result = [
                             dict(row)
@@ -85,11 +86,11 @@ class ReadRoutes:
             except ValueError as error:
                 return self.respond(400, {"error": str(error)})
         if path == "/api/planning":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 overview = planning_overview(conn)
             return self.respond(200, overview)
         if path == "/api/build-plates":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute(
@@ -100,7 +101,7 @@ class ReadRoutes:
         if path == "/api/material-types":
             from .materials import list_materials
 
-            with connect() as conn:
+            with closing(connect()) as conn:
                 materials = list_materials(conn)
             details = parse_qs(urlparse(self.path).query).get("details") == ["1"]
             return self.respond(
@@ -110,7 +111,7 @@ class ReadRoutes:
             from .material_profiles import lookup
 
             query = parse_qs(urlparse(self.path).query)
-            with connect() as conn:
+            with closing(connect()) as conn:
                 profile = lookup(
                     conn,
                     query.get("manufacturer", [""])[0],
@@ -118,7 +119,7 @@ class ReadRoutes:
                 )
             return self.respond(200, profile)
         if path == "/api/locations":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute(
@@ -163,7 +164,7 @@ class ReadRoutes:
             )
         parts = path.strip("/").split("/")
         if path == "/api/files":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute(
@@ -180,7 +181,7 @@ class ReadRoutes:
             and parts[:2] == ["api", "files"]
             and parts[2].isdigit()
         ):
-            with connect() as conn:
+            with closing(connect()) as conn:
                 result = get_file(conn, int(parts[2]))
                 if result is None:
                     return self.respond(404, {"error": "Filen findes ikke længere."})
@@ -245,7 +246,7 @@ class ReadRoutes:
             apply_estimates(draft, result["plate_estimates"])
             return self.respond(200, draft)
         if path == "/api/projects":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute(
@@ -261,7 +262,7 @@ class ReadRoutes:
             and parts[:2] == ["api", "projects"]
             and parts[2].isdigit()
         ):
-            with connect() as conn:
+            with closing(connect()) as conn:
                 row = conn.execute(
                     "SELECT p.*,b.name AS build_plate_name FROM projects p LEFT JOIN build_plates b ON b.id=p.build_plate_id WHERE p.id=?",
                     (int(parts[2]),),
@@ -279,7 +280,7 @@ class ReadRoutes:
             result["filament_types"] = json.loads(result["filament_types"])
             return self.respond(200, result)
         if path == "/api/prints":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute(
@@ -288,7 +289,7 @@ class ReadRoutes:
                 ]
             return self.respond(200, rows)
         if len(parts) == 3 and parts[:2] == ["api", "waste"] and parts[2].isdigit():
-            with connect() as conn:
+            with closing(connect()) as conn:
                 row = conn.execute(
                     "SELECT * FROM waste WHERE id=?", (int(parts[2]),)
                 ).fetchone()
@@ -306,7 +307,7 @@ class ReadRoutes:
                 ]
             return self.respond(200, result)
         if len(parts) == 3 and parts[:2] == ["api", "prints"] and parts[2].isdigit():
-            with connect() as conn:
+            with closing(connect()) as conn:
                 row = conn.execute(
                     "SELECT * FROM prints WHERE id=?", (int(parts[2]),)
                 ).fetchone()
@@ -327,7 +328,7 @@ class ReadRoutes:
             and parts[2].isdigit()
             and parts[3] == "image"
         ):
-            with connect() as conn:
+            with closing(connect()) as conn:
                 row = conn.execute(
                     "SELECT image,archive_file_id FROM prints WHERE id=?",
                     (int(parts[2]),),
@@ -344,7 +345,7 @@ class ReadRoutes:
                 200, base64.b64decode(row["image"].split(",", 1)[1]), "image/jpeg"
             )
         if path == "/api/consumption":
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute("""SELECT c.*, f.name, f.material, f.manufacturer, f.color
@@ -363,7 +364,7 @@ class ReadRoutes:
             and parts[2].isdigit()
             and parts[3] == "consumption"
         ):
-            with connect() as conn:
+            with closing(connect()) as conn:
                 if not conn.execute(
                     "SELECT id FROM filaments WHERE id=?", (int(parts[2]),)
                 ).fetchone():
@@ -380,7 +381,7 @@ class ReadRoutes:
                 ]
             return self.respond(200, rows)
         if path in ("/api/filaments", "/api/export"):
-            with connect() as conn:
+            with closing(connect()) as conn:
                 rows = [
                     dict(row)
                     for row in conn.execute("SELECT * FROM filaments ORDER BY id DESC")
@@ -411,6 +412,8 @@ class ReadRoutes:
                     ("\ufeff" + output.getvalue()).encode(),
                     "text/csv; charset=utf-8",
                 )
+            for row in rows:
+                row["etag"] = spool_etag(row)
             return self.respond(200, rows)
         if path == "/manifest.webmanifest":
             manifest = json.loads(
