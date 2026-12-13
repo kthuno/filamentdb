@@ -657,6 +657,116 @@ class ApiTest(unittest.TestCase):
         for row in records:
             self.request(f"/api/filaments/{row['id']}", "DELETE")
 
+    def test_spool_edit_rejects_stale_inventory_snapshot(self):
+        sample = {
+            "name": "Stale edit PLA",
+            "manufacturer": "Test",
+            "color_hex": "#ffffff",
+            "material": "PLA",
+            "weight": 1000,
+            "remaining": 500,
+            "price": 0,
+            "diameter": 1.75,
+            "nozzle_temp": 0,
+            "bed_temp": 0,
+        }
+        self.request("/api/filaments", "POST", sample)
+        spool = json.load(self.request("/api/filaments"))[0]
+        path = f"/api/filaments/{spool['id']}"
+        self.addCleanup(self.request, path, "DELETE")
+        self.request(path + "/consumption", "POST", {"grams": 25})
+
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request(
+                path, "PUT", dict(sample, notes="Old tab"), {"If-Match": spool["etag"]}
+            )
+        with error.exception as response:
+            self.assertEqual(response.code, 412)
+            self.assertEqual(
+                json.load(response)["error_key"], "api.spool_edit_conflict"
+            )
+
+        current = json.load(self.request("/api/filaments"))[0]
+        self.assertEqual(current["remaining"], 475)
+        self.assertEqual(current["notes"], "")
+        self.request(
+            path,
+            "PUT",
+            dict(sample, remaining=475, notes="Current tab"),
+            {"If-Match": current["etag"]},
+        )
+        self.assertEqual(
+            json.load(self.request("/api/filaments"))[0]["notes"], "Current tab"
+        )
+
+    def test_write_lock_is_available_while_json_is_read(self):
+        read_json = Handler.read_json
+
+        def probe(handler, limit):
+            with database.transaction() as conn:
+                conn.execute("PRAGMA busy_timeout=0")
+                conn.execute("BEGIN IMMEDIATE")
+            return read_json(handler, limit)
+
+        with (
+            patch.object(Handler, "read_json", probe),
+            self.assertRaises(urllib.error.HTTPError) as error,
+        ):
+            self.request("/api/filaments", "POST", {})
+        with error.exception as response:
+            self.assertEqual(response.code, 400)
+
+    def test_fractional_consumption_print_and_waste_restore_exact_stock(self):
+        self.request(
+            "/api/filaments",
+            "POST",
+            {
+                "name": "Fractional stock",
+                "manufacturer": "Test",
+                "color_hex": "#ffffff",
+                "material": "PLA",
+                "weight": 1,
+                "remaining": 0.3,
+                "price": 0,
+                "diameter": 1.75,
+                "nozzle_temp": 0,
+                "bed_temp": 0,
+                "active_slot": "Fractional test slot",
+            },
+        )
+        spool = json.load(self.request("/api/filaments"))[0]
+        path = f"/api/filaments/{spool['id']}"
+        self.addCleanup(self.request, path, "DELETE")
+
+        for parent, metadata in (
+            ("prints", {"name": "Fractional print", "print_date": "2026-01-01"}),
+            ("waste", {"reason": "other", "waste_date": "2026-01-01"}),
+        ):
+            with self.subTest(parent=parent):
+                self.request(path + "/consumption", "POST", {"grams": 0.1})
+                single = json.load(self.request(path + "/consumption"))[0]["id"]
+                payload = dict(
+                    metadata, items=[{"filament_id": spool["id"], "grams": 0.2}]
+                )
+                self.request(f"/api/{parent}", "POST", payload)
+                with database.transaction() as conn:
+                    identity = conn.execute(
+                        f"SELECT MAX(id) AS id FROM {parent}"
+                    ).fetchone()["id"]
+                record = f"/api/{parent}/{identity}"
+                try:
+                    current = json.load(self.request("/api/filaments"))[0]
+                    self.assertEqual(
+                        (current["remaining"], current["active_slot"]), (0, "")
+                    )
+                    self.request(record, "PUT", payload)
+                finally:
+                    self.request(record, "DELETE")
+                    self.request(f"/api/consumption/{single}", "DELETE")
+                self.assertEqual(
+                    json.load(self.request("/api/filaments"))[0]["remaining"], 0.3
+                )
+
     def test_consumption_updates_only_selected_spool_and_preserves_history(self):
         sample = {
             "name": "Usage PLA",
@@ -792,6 +902,7 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn(
             replacement["label_token"], {row["label_token"] for row in rows}
         )
+        self.assertGreater(replacement["id"], max(row["id"] for row in rows))
         self.request(f"/api/filaments/{replacement['id']}", "DELETE")
 
     def test_print_registration_and_undo_are_atomic(self):
@@ -1810,6 +1921,45 @@ class MigrationTest(unittest.TestCase):
                     )
         finally:
             database.DB = original
+
+    def test_legacy_spool_id_is_not_reused_after_migration(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(database, "DB", Path(directory) / "legacy.sqlite3"),
+        ):
+            with database.transaction() as connection:
+                connection.execute(
+                    "CREATE TABLE filaments (id INTEGER PRIMARY KEY, name TEXT, label_token TEXT)"
+                )
+                connection.execute(
+                    "CREATE UNIQUE INDEX legacy_spool_name ON filaments(name)"
+                )
+                connection.execute(
+                    "INSERT INTO filaments VALUES (17, 'First', 'original')"
+                )
+            database.initialize()
+            database.initialize()
+            with database.transaction() as connection:
+                self.assertEqual(
+                    tuple(
+                        connection.execute(
+                            "SELECT id,label_token FROM filaments"
+                        ).fetchone()
+                    ),
+                    (17, "original"),
+                )
+                self.assertIn(
+                    "legacy_spool_name",
+                    {
+                        row["name"]
+                        for row in connection.execute("PRAGMA index_list(filaments)")
+                    },
+                )
+                connection.execute("DELETE FROM filaments WHERE id=17")
+                cursor = connection.execute(
+                    "INSERT INTO filaments (name,label_token) VALUES ('Second','replacement')"
+                )
+                self.assertEqual(cursor.lastrowid, 18)
 
     def test_existing_database_is_preserved_and_migration_is_repeatable(self):
         original = database.DB

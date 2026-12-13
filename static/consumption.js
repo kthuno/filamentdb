@@ -3,7 +3,7 @@ import { edit, load, loadUsage } from './actions.js';
 import { $, esc, formatPrintTime, notify, number, request } from './core.js';
 import { inventoryState, usageState } from './inventory-data.js';
 import { PrintEditor } from './prints.js';
-import { filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, wasteReasons } from './usage-model.js';
+import { filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, stockInputMax, wasteReasons } from './usage-model.js';
 // Single-spool consumption and grouped usage history.
 let consumptionSpoolId = null;
 function preferredSpool(records, lastId) {
@@ -28,7 +28,7 @@ async function refreshConsumptionSpool() {
   if (!spool) return;
   consumptionSpoolId = id;
   $('#consumption-description').textContent = t("ui.g_tilbage_14d462", {p0: spool.name, p1: number(spool.remaining)});
-  $('#consumption-grams').max = spool.remaining;
+  $('#consumption-grams').max = stockInputMax(spool.remaining);
   $('#consumption-error').textContent = '';
   $('#consumption-history').textContent = t("ui.henter_historik_715369");
   $('#usage-six-months-chart').textContent = t("ui.henter_forbrug_db4b60"); $('#usage-six-months-total').textContent = '';

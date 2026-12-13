@@ -8,9 +8,9 @@ from urllib.parse import urlparse
 
 from .build_plates import save_build_plate
 from .consumption import register_consumption, undo_consumption
-from .database import connect
-from .filaments import archive_filament, save_filament
-from .file_archive import delete_file, update_file, upload_file
+from .database import connect, transaction
+from .filaments import archive_filament, save_filament, spool_etag
+from .file_archive import delete_file, parse_upload, update_file, upload_file
 from .http_reads import ReadRoutes
 from .i18n import localize_response
 from .knowledge_ai import AIError, generate_suggestion, source_context
@@ -243,12 +243,15 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 content = self.rfile.read(length)
                 if len(content) != length:
                     raise ValueError("Uploaden blev afbrudt. Prøv igen.")
-                with connect() as conn:
+                draft = parse_upload(
+                    content, unquote(self.headers.get("X-Filename", "projekt.3mf"))
+                )
+                with transaction() as conn:
                     conn.execute("BEGIN IMMEDIATE")
                     archive_id, result = upload_file(
                         conn,
                         content,
-                        unquote(self.headers.get("X-Filename", "projekt.3mf")),
+                        draft,
                         self.archive_created,
                     )
                 committed = True
@@ -256,11 +259,23 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 return self.respond(
                     200 if resource == "project_import" else 201, result
                 )
-            with connect() as conn:
+            payload = None
+            if (
+                self.command != "DELETE"
+                or resource in {"material_types", "label_templates", "printer_profiles"}
+            ) and resource not in {"knowledge_publish", "knowledge_archive"}:
+                limit = {
+                    "label_templates": MAX_TEMPLATE * 2,
+                    "knowledge": 250000,
+                    "projects": 800000,
+                    "prints": 800000,
+                }.get(resource, 64000)
+                payload = self.read_json(limit)
+            with transaction() as conn:
                 # SQLite serializes writers here; the MySQL adapter locks its shared lock row.
                 # Domain helpers must not commit: stock, history and AMS slots succeed together.
                 conn.execute("BEGIN IMMEDIATE")
-                status = self.apply_mutation(conn, resource, identity)
+                status = self.apply_mutation(conn, resource, identity, payload)
                 if status is None:
                     return
                 if resource not in {"printer_colors", "printer_profiles"}:
@@ -312,10 +327,10 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                             "Kunne ikke rydde en afbrudt upload: %s", path.name
                         )
 
-    def apply_mutation(self, conn, resource, identity):
+    def apply_mutation(self, conn, resource, identity, payload):
         """Dispatch one write within the transaction, returning its success status."""
         if resource == "printer_profiles":
-            save_printer(conn, identity, self.read_json(), self.command)
+            save_printer(conn, identity, payload, self.command)
             return 201 if self.command == "POST" else 200
         if resource == "printer_colors":
             service = getattr(self.server, "printer_service", None)
@@ -323,19 +338,16 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 raise SyncConflict(
                     "Printerdata er ikke friske. Vent på forbindelsen og prøv igen."
                 )
-            payload = self.read_json()
             with service.locked_snapshot() as snapshot:
                 apply_colors(conn, snapshot, payload)
             return 200
         if resource == "label_templates":
-            mutate_template(
-                conn, self.command, identity, self.read_json(MAX_TEMPLATE * 2)
-            )
+            mutate_template(conn, self.command, identity, payload)
             return 200
         if resource == "material_types":
             from .materials import mutate_material
 
-            mutate_material(conn, self.command, self.read_json())
+            mutate_material(conn, self.command, payload)
             return 201 if self.command == "POST" else 200
         if resource.startswith("knowledge"):
             from .knowledge import (
@@ -358,7 +370,7 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 if self.command == "DELETE":
                     delete_category(conn, identity)
                 else:
-                    save_category(conn, self.read_json(), identity)
+                    save_category(conn, payload, identity)
             else:
                 if identity is not None and get_article(conn, identity) is None:
                     self.respond(404, {"error": "Artiklen findes ikke længere."})
@@ -371,12 +383,10 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                     payload["status"] = (
                         "published" if resource == "knowledge_publish" else "archived"
                     )
-                else:
-                    payload = self.read_json(250000)
                 save_article(conn, payload, identity)
             return 201 if identity is None else 200
         if resource == "location_contents":
-            assign_location_content(conn, identity, self.read_json())
+            assign_location_content(conn, identity, payload)
             return 200
         table = (
             "filaments" if resource in {"spool_consumption", "archive"} else resource
@@ -400,16 +410,29 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 }
                 self.respond(404, {"error": f"{messages[table]} findes ikke længere."})
                 return None
+            expected = self.headers.get("If-Match")
+            if (
+                table == "filaments"
+                and expected is not None
+                and expected != spool_etag(entry)
+            ):
+                self.respond(
+                    412,
+                    {
+                        "error": "Spolen er ændret. Luk formularen, og genindlæs lageret."
+                    },
+                )
+                return None
         if resource == "archive_files":
             if self.command == "DELETE":
                 delete_file(conn, identity, self.archive_deleted)
             else:
-                update_file(conn, identity, self.read_json())
+                update_file(conn, identity, payload)
         elif resource == "shopping_wishes":
             if self.command == "DELETE":
                 conn.execute("DELETE FROM shopping_wishes WHERE id=?", (identity,))
             else:
-                save_wish(conn, self.read_json(), identity)
+                save_wish(conn, payload, identity)
         elif resource == "build_plates":
             if self.command == "DELETE":
                 if conn.execute(
@@ -420,15 +443,15 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                     )
                 conn.execute("DELETE FROM build_plates WHERE id=?", (identity,))
             else:
-                save_build_plate(conn, self.read_json(), identity)
+                save_build_plate(conn, payload, identity)
         elif resource == "projects":
             if self.command == "DELETE":
                 # Planning records own no consumption: deleting one must never undo its print.
                 conn.execute("DELETE FROM projects WHERE id=?", (identity,))
             else:
-                save_project(conn, self.read_json(800000), identity)
+                save_project(conn, payload, identity)
         elif resource == "archive":
-            archive_filament(conn, identity, self.read_json())
+            archive_filament(conn, identity, payload)
         elif resource == "locations":
             if self.command == "DELETE":
                 if conn.execute(
@@ -437,21 +460,21 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                     raise ValueError("Flyt spolerne, før placeringen slettes.")
                 conn.execute("DELETE FROM locations WHERE id=?", (identity,))
             else:
-                save_location(conn, self.read_json(), identity)
+                save_location(conn, payload, identity)
         elif resource == "prints":
             if self.command == "DELETE":
                 undo_print(conn, identity)
             else:
-                register_print(conn, self.read_json(800000), identity)
+                register_print(conn, payload, identity)
         elif resource == "waste":
             if self.command == "DELETE":
                 undo_waste(conn, identity)
             else:
-                register_waste(conn, self.read_json(), identity)
+                register_waste(conn, payload, identity)
         elif resource == "consumption":
             undo_consumption(conn, entry)
         elif resource == "spool_consumption":
-            register_consumption(conn, identity, self.read_json())
+            register_consumption(conn, identity, payload)
         elif self.command == "DELETE":
             # Keep spool identity as long as a project still refers to it.
             if conn.execute(
@@ -464,7 +487,7 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
             conn.execute("DELETE FROM consumption WHERE filament_id=?", (identity,))
             conn.execute("DELETE FROM filaments WHERE id=?", (identity,))
         else:
-            save_filament(conn, self.read_json(), identity)
+            save_filament(conn, payload, identity)
         return 201 if self.command == "POST" else 200
 
     do_POST = mutate

@@ -94,3 +94,9 @@ function sortUsageGroups(groups, sort = 'date', direction = 'desc') {
 }
 
 export { filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, summarizeUsage, usageDate, wasteReasons };
+
+// Consumption inputs have a 0.01 g step. Snap float noise around that boundary.
+export function stockInputMax(grams) {
+  const cents = Math.round(grams * 100) / 100;
+  return Math.abs(grams - cents) <= 2 * Number.EPSILON * grams ? cents : grams;
+}

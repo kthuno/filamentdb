@@ -3,7 +3,7 @@ import { t, th, getLocale, tn } from './i18n.js';
 import { load } from './actions.js';
 import { openConsumption } from './consumption.js';
 import { $, compareLocations, esc, notify, number, productLink, purchaseLabel, request } from './core.js';
-import { inventoryState } from './inventory-data.js';
+import { inventoryState, usageState } from './inventory-data.js';
 import { populateLocations } from './locations.js';
 let lastHandledLink = null;
 function resetSpoolLink() { lastHandledLink = null; }
@@ -71,7 +71,22 @@ function renderInventory() {
   $('#material-overview').innerHTML = renderMaterialOverview(summarizeMaterials(inventory), inventory);
   $('#nav-count').textContent = inventory.length;
   const query = $('#search').value.toLocaleLowerCase('da'); const material = $('#material-filter').value; const stock = $('#stock-filter').value;
-  let filtered = inventoryState.spools.filter(s => ($('#archive-filter').value === 'all' || ($('#archive-filter').value === 'archived' ? Boolean(s.archived) : !s.archived)) && [s.name,s.product_id,s.manufacturer,s.material,s.color,s.location,s.notes,s.transparency === 'transparent' ? 'transparent' : '',purchaseLabel(s.purchase_format)].join(' ').toLocaleLowerCase('da').includes(query) && (!material || materialKey(s.material) === materialKey(material)) && (!stock || (stock === 'in-use' ? Boolean(s.active_slot) && s.remaining > 0 : stock === 'available' ? s.remaining > 0 : stock === 'empty' ? s.remaining === 0 : s.remaining > 0 && s.remaining/s.weight < .2)));
+  const usedSpools = stock === 'in-use'
+    ? new Set(usageState.entries.map(entry => entry.filament_id))
+    : null;
+  const amsLocations = stock === 'active'
+    ? new Set(inventoryState.locations
+        .filter(place => ['ams_2_pro', 'ams_ht'].includes(place.kind))
+        .map(place => place.id))
+    : null;
+  const stockMatches = {
+    'in-use': spool => usedSpools.has(spool.id),
+    active: spool => spool.location_slot != null && amsLocations.has(spool.location_id),
+    available: spool => spool.remaining > 0,
+    empty: spool => spool.remaining === 0,
+    low: spool => spool.remaining > 0 && spool.remaining / spool.weight < 0.2,
+  }[stock];
+  let filtered = inventoryState.spools.filter(s => ($('#archive-filter').value === 'all' || ($('#archive-filter').value === 'archived' ? Boolean(s.archived) : !s.archived)) && [s.name,s.product_id,s.manufacturer,s.material,s.color,s.location,s.notes,s.transparency === 'transparent' ? 'transparent' : '',purchaseLabel(s.purchase_format)].join(' ').toLocaleLowerCase('da').includes(query) && (!material || materialKey(s.material) === materialKey(material)) && (!stockMatches || stockMatches(s)));
   const groups = $('#sort').value === 'location' ? filtered.map(s => ({...s,members:[s]})) : groupFilaments(filtered);
   if ($('#sort').value === 'name') groups.sort((a,b) => a.name.localeCompare(b.name,getLocale())); if ($('#sort').value === 'remaining') groups.sort((a,b) => a.remaining-b.remaining);
   $('#count').textContent = t("ui.kort_6b5c86", {p0: filtered.length, p1: tn("ui.spole_8101b6", "ui.spoler_cde0a7", filtered.length, false), p2: groups.length});
@@ -82,7 +97,28 @@ function renderInventory() {
   $('#empty p').textContent = inventoryState.spools.length ? t("ui.proev_en_anden_soegning_eller_juster_dine_filtre_50d16c") : t("ui.tilfoej_din_foerste_spole_og_faa_overblik_over_d_0119c2");
   $('#empty-add').hidden = inventoryState.spools.length > 0;
 }
-function edit(id) { const archivedSpool = inventoryState.spools.find(s => s.id === id); $('#archive-spool').hidden = !id || (!archivedSpool?.archived && archivedSpool?.remaining !== 0); $('#archive-spool').textContent = archivedSpool?.archived ? t("ui.gendan_spole_bca63f") : t("ui.arkiver_spole_ee4372"); $('#archive-info').hidden = !archivedSpool?.archived; const form = $('#form'); form.reset(); form.elements.id.value = id || ''; $('#quantity-field').hidden = Boolean(id); form.elements.quantity.disabled = Boolean(id); $('#form-error').textContent = ''; $('#delete').hidden = !id; $('#modal-title').textContent = id ? t("ui.rediger_filament_0d31aa") : t("ui.tilfoej_filament_5228ff"); if(id) { const spool = inventoryState.spools.find(s => s.id === id); for(const [key,value] of Object.entries(spool)) if(form.elements.namedItem(key)) form.elements.namedItem(key).value = value; } populateLocations(id); $('#editor').showModal(); }
+let editingSpoolEtag;
+function edit(id) {
+  const spool = inventoryState.spools.find(item => item.id === id);
+  editingSpoolEtag = spool?.etag;
+  $('#archive-spool').hidden = !id || (!spool?.archived && spool?.remaining !== 0);
+  $('#archive-spool').textContent = spool?.archived ? t("ui.gendan_spole_bca63f") : t("ui.arkiver_spole_ee4372");
+  $('#archive-info').hidden = !spool?.archived;
+  const form = $('#form');
+  form.reset();
+  form.elements.id.value = id || '';
+  $('#quantity-field').hidden = Boolean(id);
+  form.elements.quantity.disabled = Boolean(id);
+  $('#form-error').textContent = '';
+  $('#delete').hidden = !id;
+  $('#modal-title').textContent = id ? t("ui.rediger_filament_0d31aa") : t("ui.tilfoej_filament_5228ff");
+  for (const [key, value] of Object.entries(spool ?? {})) {
+    const field = form.elements.namedItem(key);
+    if (field) field.value = value;
+  }
+  populateLocations(id);
+  $('#editor').showModal();
+}
 function addMore(id) {
   const source = inventoryState.spools.find(s => s.id === id);
   if (!source) return;
@@ -134,7 +170,35 @@ function initInventory() {
     $('#cards').scrollIntoView?.({behavior:'smooth',block:'start'});
   };
   for(const id of ['search','material-filter','archive-filter','stock-filter','sort']) $('#'+id).addEventListener('input',renderInventory);
-  $('#form').onsubmit = async e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)); const id = data.id; data.price = e.target.elements.price.value; delete data.id; const selected = $('#location-picker').value; [data.location_id, data.location_slot] = selected ? selected.split(':').map(value => value === '' ? null : Number(value)) : [null,null]; const quantity = id ? 1 : Number(data.quantity); if (!id) data.quantity = quantity; $('#save').disabled = true; try { await request('/api/filaments'+(id?'/'+id:''),{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}); $('#editor').close(); await load(); notify(!id && quantity > 1 ? t("ui.spoler_er_oprettet_255e1f", {p0: quantity}) : t("ui.filamentet_er_gemt_bf337d")); } catch(error) { $('#form-error').textContent = error.message; } finally { $('#save').disabled = false; } };
+  $('#form').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.target;
+    const data = Object.fromEntries(new FormData(form));
+    const id = data.id;
+    data.price = form.elements.price.value;
+    delete data.id;
+    const selected = $('#location-picker').value;
+    [data.location_id, data.location_slot] = selected ? selected.split(':').map(value => value === '' ? null : Number(value)) : [null, null];
+    const headers = {'Content-Type': 'application/json'};
+    if (id && editingSpoolEtag) headers['If-Match'] = editingSpoolEtag;
+    const quantity = id ? 1 : Number(data.quantity);
+    if (!id) data.quantity = quantity;
+    $('#save').disabled = true;
+    try {
+      await request(id ? `/api/filaments/${id}` : '/api/filaments', {
+        method: id ? 'PUT' : 'POST',
+        headers,
+        body: JSON.stringify(data),
+      });
+      $('#editor').close();
+      await load();
+      notify(!id && quantity > 1 ? t("ui.spoler_er_oprettet_255e1f", {p0: quantity}) : t("ui.filamentet_er_gemt_bf337d"));
+    } catch (error) {
+      $('#form-error').textContent = error.message;
+    } finally {
+      $('#save').disabled = false;
+    }
+  };
   $('#archive-spool').onclick = async () => {
     const id = Number($('#form').elements.id.value);
     const spool = inventoryState.spools.find(item => item.id === id);
@@ -142,12 +206,28 @@ function initInventory() {
     if (!spool.archived && !confirm(t("ui.arkiver_den_tomme_spole_placeringen_frigives_og__8bd199"))) return;
     $('#archive-spool').disabled = true;
     try {
-      await request(`/api/filaments/${id}/archive`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({archived:!spool.archived})});
+      const headers = {'Content-Type': 'application/json'};
+      if (editingSpoolEtag) headers['If-Match'] = editingSpoolEtag;
+      await request(`/api/filaments/${id}/archive`, {
+        method: 'POST', headers, body: JSON.stringify({archived: !spool.archived}),
+      });
       $('#editor').close(); await load(); notify(spool.archived ? t("ui.spolen_er_gendannet_uden_placering_27b388") : t("ui.spolen_er_arkiveret_og_placeringen_er_frigivet_d25ff4"));
     } catch(error) { $('#form-error').textContent = error.message; }
     finally { $('#archive-spool').disabled = false; }
   };
-  $('#delete').onclick = async () => { if(!confirm(t("ui.vil_du_slette_denne_spole_permanent_9139bf"))) return; try { await request('/api/filaments/'+$('#form').elements.id.value,{method:'DELETE'}); $('#editor').close(); await load(); notify(t("ui.spolen_er_slettet_837e32")); } catch(error) { $('#form-error').textContent = error.message; } };
+  $('#delete').onclick = async () => {
+    if (!confirm(t("ui.vil_du_slette_denne_spole_permanent_9139bf"))) return;
+    try {
+      const id = $('#form').elements.id.value;
+      const headers = editingSpoolEtag ? {'If-Match': editingSpoolEtag} : {};
+      await request(`/api/filaments/${id}`, {method: 'DELETE', headers});
+      $('#editor').close();
+      await load();
+      notify(t("ui.spolen_er_slettet_837e32"));
+    } catch (error) {
+      $('#form-error').textContent = error.message;
+    }
+  };
   $('#open-product-link').onclick = () => { const link = productLink($('#product-url').value.trim()); if (!link) { $('#form-error').textContent = t("ui.indtast_et_gyldigt_produktlink_med_http_eller_ht_633e6a"); $('#product-url').focus(); return; } window.open(link, '_blank', 'noopener,noreferrer'); };
 }
 

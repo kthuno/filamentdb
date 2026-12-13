@@ -525,8 +525,8 @@ class FileArchiveTest(unittest.TestCase):
         self.assertEqual(list(file_archive.archive_root().iterdir()), [])
         original_upload = file_archive.upload_file
 
-        def failing_upload(conn, content, filename, created):
-            original_upload(conn, content, filename, created)
+        def failing_upload(conn, content, draft, created):
+            original_upload(conn, content, draft, created)
             raise ValueError("Aborted after writing file and metadata")
 
         with patch("src.http_server.upload_file", side_effect=failing_upload):
@@ -545,6 +545,17 @@ class FileArchiveTest(unittest.TestCase):
             self.rejected(path, "DELETE")
         self.assertEqual(self.request(path + "/download").read(), self.content)
         self.assertEqual(len(json.load(self.request("/api/files"))), 1)
+
+    def test_write_lock_is_available_while_upload_is_parsed(self):
+        def probe(content, filename):
+            with database.transaction() as conn:
+                conn.execute("PRAGMA busy_timeout=0")
+                conn.execute("BEGIN IMMEDIATE")
+            return file_archive.parse_upload(content, filename)
+
+        with patch("src.http_server.parse_upload", side_effect=probe):
+            draft = self.upload()
+        self.assertTrue(draft["archive_file_id"])
 
     def test_concurrent_identical_uploads_share_one_original(self):
         with ThreadPoolExecutor(max_workers=2) as pool:

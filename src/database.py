@@ -1,8 +1,10 @@
 """Database connections and repeatable, data-preserving schema migrations."""
 
 import os
+import re
 import sqlite3
 import uuid
+from contextlib import closing, contextmanager, nullcontext
 
 from .archive_links import backfill_print_archive_links
 from .config import DB
@@ -33,12 +35,47 @@ def connect(*, readonly=False):
     return conn
 
 
+@contextmanager
+def transaction():
+    """Commit or roll back, then release the database connection."""
+    conn = connect()
+    # The MySQL adapter already closes on context exit.
+    with closing(conn) if isinstance(conn, sqlite3.Connection) else nullcontext(), conn:
+        yield conn
+
+
+def _preserve_spool_ids(conn):
+    schema = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='filaments'"
+    ).fetchone()["sql"]
+    if re.search(r"\bAUTOINCREMENT\b", schema, re.IGNORECASE):
+        return
+    definitions = conn.execute(
+        """SELECT sql FROM sqlite_master WHERE tbl_name='filaments'
+        AND type IN ('index', 'trigger') AND sql IS NOT NULL"""
+    ).fetchall()
+    # Reuse the installed schema to preserve columns from older databases.
+    replacement = re.sub(
+        r"\bINTEGER\s+PRIMARY\s+KEY\b",
+        "INTEGER PRIMARY KEY AUTOINCREMENT",
+        schema,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    conn.execute("ALTER TABLE filaments RENAME TO filaments_before_autoincrement")
+    conn.execute(replacement)
+    conn.execute("INSERT INTO filaments SELECT * FROM filaments_before_autoincrement")
+    conn.execute("DROP TABLE filaments_before_autoincrement")
+    for definition in definitions:
+        conn.execute(definition["sql"])
+
+
 def initialize():
     """Upgrade existing databases in place; column checks make restarts repeatable."""
     if os.environ.get("DATABASE_BACKEND", "sqlite") == "mysql":
         from . import mysql_backend
 
-        with connect() as conn:
+        with transaction() as conn:
             mysql_backend.initialize(conn)
             initialize_knowledge(conn, mysql=True)
             initialize_material_profiles(conn, mysql=True)
@@ -50,10 +87,10 @@ def initialize():
             seed_material_profiles(conn)
             sync_ams_slots(conn, migrating=True)
         return
-    with connect() as conn:
+    with transaction() as conn:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("""CREATE TABLE IF NOT EXISTS filaments (
-            id INTEGER PRIMARY KEY, name TEXT NOT NULL, manufacturer TEXT NOT NULL,
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, manufacturer TEXT NOT NULL,
             material TEXT NOT NULL, color TEXT DEFAULT '', color_hex TEXT DEFAULT '#bd93f9',
             purchase_date TEXT DEFAULT '', opened_date TEXT DEFAULT '', weight REAL NOT NULL,
             remaining REAL NOT NULL, price REAL DEFAULT 0, diameter REAL DEFAULT 1.75,
@@ -86,6 +123,7 @@ def initialize():
                 "ALTER TABLE filaments ADD COLUMN label_token TEXT NOT NULL DEFAULT ''"
             )
         conn.execute("BEGIN IMMEDIATE")
+        _preserve_spool_ids(conn)
         conn.execute("""CREATE TABLE IF NOT EXISTS locations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL COLLATE NOCASE UNIQUE,

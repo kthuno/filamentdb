@@ -1,10 +1,45 @@
 """Single-spool consumption and undo rules; project lines are managed as a whole."""
 
+import math
+from decimal import Decimal
+
+
+def change_remaining(conn, identity, restored=0, consumed=0):
+    """Apply a stock change inside the caller's write transaction."""
+    spool = conn.execute(
+        "SELECT remaining,weight FROM filaments WHERE id=?", (identity,)
+    ).fetchone()
+    if spool is None:
+        return False
+
+    current = Decimal(str(spool["remaining"]))
+    weight = spool["weight"]
+    # Work in decimal grams. Allow a few units of float rounding at the bounds
+    # so balances written by older versions can still be spent or restored.
+    remaining = current + Decimal(str(restored)) - Decimal(str(consumed))
+    maximum = Decimal(str(weight))
+    rounding = Decimal(
+        str(4 * max(math.ulp(current), math.ulp(restored), math.ulp(consumed)))
+    )
+    if remaining != current and abs(remaining) <= rounding:
+        remaining = Decimal(0)
+    if maximum < remaining <= maximum + Decimal(str(4 * math.ulp(weight))):
+        remaining = maximum
+    if not 0 <= remaining <= maximum:
+        return False
+
+    value = float(remaining)
+    updated = conn.execute(
+        """UPDATE filaments SET remaining=?,
+        active_slot=CASE WHEN ?=0 THEN '' ELSE active_slot END
+        WHERE id=? AND remaining=? AND weight=?""",
+        (value, value, identity, spool["remaining"], weight),
+    )
+    return updated.rowcount == 1
+
 
 def register_consumption(conn, identity, payload):
-    """Deduct weight conditionally so insufficient stock cannot become negative."""
-    import math
-
+    """Deduct weight and record consumption in the same transaction."""
     if not isinstance(payload, dict) or set(payload) - {
         "grams",
         "note",
@@ -16,16 +51,8 @@ def register_consumption(conn, identity, payload):
         raise ValueError("Forbrug skal være et positivt antal gram.")
     if not isinstance(note, str) or len(note) > 5000:
         raise ValueError("Noten må højst være 5000 tegn.")
-    updated = conn.execute(
-        "UPDATE filaments SET remaining=remaining-? WHERE id=? AND remaining>=?",
-        (grams, identity, grams),
-    )
-    if updated.rowcount != 1:
+    if not change_remaining(conn, identity, consumed=grams):
         raise ValueError("Forbruget overstiger spolens restvægt.")
-    conn.execute(
-        "UPDATE filaments SET active_slot='' WHERE id=? AND remaining=0",
-        (identity,),
-    )
     conn.execute(
         "INSERT INTO consumption (filament_id, grams, note) VALUES (?, ?, ?)",
         (identity, grams, note.strip()),
@@ -38,11 +65,7 @@ def undo_consumption(conn, entry):
         raise ValueError(
             "Slet hele printet eller spildregistreringen for at gendanne materialeforbruget."
         )
-    updated = conn.execute(
-        "UPDATE filaments SET remaining=remaining+? WHERE id=? AND remaining+?<=weight",
-        (entry["grams"], entry["filament_id"], entry["grams"]),
-    )
-    if updated.rowcount != 1:
+    if not change_remaining(conn, entry["filament_id"], entry["grams"]):
         raise ValueError(
             "Kan ikke gendanne vægten. Kontrollér spolens restvægt og oprindelige vægt, som kan være ændret manuelt."
         )
@@ -51,8 +74,6 @@ def undo_consumption(conn, entry):
 
 def replace_consumption_lines(conn, items, previous, note, parent_column, parent_id):
     """Apply deltas in the caller's transaction; parent columns are application-owned."""
-    import math
-
     if parent_column not in {"print_id", "waste_id"}:
         raise ValueError("Ugyldig registrering.")
     if not isinstance(items, list) or not 1 <= len(items) <= 100:
@@ -69,19 +90,10 @@ def replace_consumption_lines(conn, items, previous, note, parent_column, parent
             raise ValueError("Forbrug skal være et positivt antal gram.")
         # Apply only the difference on edits; restoring the full old amount first
         # could exceed a spool weight that has since been corrected manually.
-        delta = grams - previous.pop(identity, 0)
-        updated = conn.execute(
-            "UPDATE filaments SET remaining=remaining-? WHERE id=? AND remaining-?>=0 AND remaining-?<=weight",
-            (delta, identity, delta, delta),
-        )
-        if updated.rowcount != 1:
+        if not change_remaining(conn, identity, previous.pop(identity, 0), grams):
             raise ValueError(
                 "En af de valgte spoler findes ikke eller har ikke nok filament."
             )
-        conn.execute(
-            "UPDATE filaments SET active_slot='' WHERE id=? AND remaining=0",
-            (identity,),
-        )
         conn.execute(
             f"INSERT INTO consumption (filament_id, grams, note, {parent_column}) VALUES (?, ?, ?, ?)",
             (identity, grams, note, parent_id),
@@ -89,11 +101,7 @@ def replace_consumption_lines(conn, items, previous, note, parent_column, parent
 
     # Removed lines return their consumption to the original spool in this transaction.
     for identity, grams in previous.items():
-        updated = conn.execute(
-            "UPDATE filaments SET remaining=remaining+? WHERE id=? AND remaining+?<=weight",
-            (grams, identity, grams),
-        )
-        if updated.rowcount != 1:
+        if not change_remaining(conn, identity, grams):
             raise ValueError(
                 "Kan ikke gendanne spolens restvægt. Kontrollér dens oprindelige vægt."
             )

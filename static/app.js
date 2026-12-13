@@ -56,7 +56,7 @@ async function switchView() {
   } else if (selected === 'dashboard' || selected === 'usage') {
     await loadUsage();
   } else if (selected === 'archive') {
-    await handleSpoolLink();
+    await Promise.all([loadUsage(), handleSpoolLink()]);
   }
 }
 
@@ -76,6 +76,7 @@ async function load() {
   await handleSpoolLink();
 }
 function renderUsage() {
+  if ($('#stock-filter').value === 'in-use') renderInventory();
   renderOngoingPrints();
   updateUsageStatisticsYears();
   renderUsageStatistics();
