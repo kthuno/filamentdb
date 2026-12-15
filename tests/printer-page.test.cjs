@@ -105,3 +105,19 @@ test('telemetry timestamps do not replace the unchanged Dashboard link',async()=
   f.context.renderPrinter(data);
   assert.equal(writes,1);
 });
+
+test('AMS prefers RH percentage including zero and falls back to reported level',async()=>{
+  const f=await fixture();
+  const data=snapshot();
+  const unit=data.printers[0].ams_units[0];
+  for(const percent of [28,0,100]) {
+    unit.humidity_percent=percent;
+    const output=f.context.printerMarkup(data).detail;
+    assert.ok(output.includes(`${percent} % RH`));
+    assert.doesNotMatch(output,/Fugtighedsniveau 5/);
+  }
+  unit.humidity_percent=null;
+  assert.match(f.context.printerMarkup(data).detail,/Fugtighedsniveau 5/);
+  unit.humidity_level=null;
+  assert.doesNotMatch(f.context.printerMarkup(data).detail,/NaN|undefined|null|0 % RH/);
+});

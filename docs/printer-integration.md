@@ -223,7 +223,7 @@ Each entry contains:
 | `printer` | `model`, `firmware_version`, normalized `state` |
 | `job` | `name`, `progress_percent`, `remaining_minutes`, `current_layer`, `total_layers` |
 | `temperatures` | Nozzle/bed `current` and `target`, chamber `current` |
-| `ams_units` | Local `id`, `model`, `temperature`, `humidity_level`, `slots` |
+| `ams_units` | Local `id`, `model`, `temperature`, `humidity_level`, `humidity_percent`, `slots` |
 | AMS slot | Local `id`, `occupied`, `material`, `description`, `color`, `remaining_percent` |
 
 Unavailable values are null, never synthetic zero. Numeric strings are accepted
@@ -232,8 +232,11 @@ field types are rejected. Job name and product strings are bounded and exclude
 control characters; clients must still escape all printer-supplied strings.
 RGBA color is normalized to six-digit RGB; alpha does not imply a verified
 transparent-material classification. Remaining filament is a printer estimate
-in percent, never measured inventory grams. Humidity is a reported level, not
-relative humidity percentage. Drying values, packed extruder temperatures and
+in percent, never measured inventory grams. `humidity_percent` uses the reported
+AMS `humidity_raw` value (0–100) and is displayed as `% RH` when available;
+otherwise the UI shows the reported `humidity_level`, without converting it to
+a percentage. See the [upstream field reference](https://synman.github.io/bambu-printer-manager/data-dictionary/#humidity_raw).
+Drying values, packed extruder temperatures and
 hardware model/firmware extraction are intentionally omitted until their exact
 schema and meanings have been verified. Model/firmware fields currently remain
 null; AMS IDs do not identify hardware models.
