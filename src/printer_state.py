@@ -15,6 +15,35 @@ MISSING = object()
 STATES = {"RUNNING": "printing", "FINISH": "finished", "IDLE": "idle"}
 
 
+PRINT_PHASES = {
+    1: "leveling",
+    2: "heating_bed",
+    4: "changing_filament",
+    5: "paused",
+    6: "filament_runout",
+    7: "heating_nozzle",
+    8: "calibrating",
+    10: "checking_first_layer",
+    14: "cleaning_nozzle",
+    16: "paused",
+    19: "calibrating",
+    22: "unloading_filament",
+    24: "loading_filament",
+    47: "leveling",
+    48: "leveling",
+    49: "heating_chamber",
+    100: "printing",
+}
+SPEED_MODES = {1: "silent", 2: "standard", 3: "sport", 4: "ludicrous"}
+AIRDUCT_FANS = {16: "part", 32: "auxiliary", 48: "chamber"}
+FANS = {
+    "cooling_fan_speed": "part",
+    "big_fan1_speed": "auxiliary",
+    "big_fan2_speed": "chamber",
+    "heatbreak_fan_speed": "hotend",
+}
+
+
 def number(value, maximum, integer=False):
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return None
@@ -27,6 +56,22 @@ def number(value, maximum, integer=False):
     if integer and not result.is_integer():
         return None
     return int(result) if integer else result
+
+
+def nozzle_diameter(value):
+    diameter = number(value, 2)
+    return diameter if diameter and diameter >= 0.1 else None
+
+
+def fan_percent(value):
+    speed = number(value, 15, integer=True)
+    return None if speed is None else round(speed * 100 / 15)
+
+
+def finish_timestamp(minutes, now):
+    return (
+        datetime.fromtimestamp(now + minutes * 60, UTC).isoformat() if minutes else None
+    )
 
 
 def text(value, limit=200):
@@ -151,16 +196,38 @@ class PrinterState:
                 "remaining_minutes",
                 lambda v: number(v, 1000000, True),
             ),
+            "stg_cur": ("phase", self.print_phase),
             "layer_num": ("current_layer", lambda v: number(v, 10000000, True)),
             "total_layer_num": ("total_layers", lambda v: number(v, 10000000, True)),
         }
         if self.get(self.fields, "state") != "idle":
             for source, (key, convert) in job_fields.items():
                 if source in report:
-                    changed = (
-                        self.store(self.fields, "job_" + key, report[source], convert)
-                        or changed
+                    stored = self.store(
+                        self.fields, "job_" + key, report[source], convert
                     )
+                    if stored and source == "mc_remaining_time":
+                        minutes = self.get(self.fields, "job_remaining_minutes")
+                        self.put(
+                            self.fields,
+                            "job_estimated_finish_at",
+                            finish_timestamp(minutes, self.wall_clock()),
+                        )
+                    changed = stored or changed
+        telemetry = {
+            "spd_lvl": ("speed_mode", lambda v: SPEED_MODES.get(number(v, 4, True))),
+            "nozzle_diameter": ("nozzle_diameter", nozzle_diameter),
+            "nozzle_type": (
+                "nozzle_material",
+                lambda v: v if v in ("stainless_steel", "hardened_steel") else None,
+            ),
+            **{source: ("fan_" + key, fan_percent) for source, key in FANS.items()},
+        }
+        for source, (key, convert) in telemetry.items():
+            if source in report:
+                changed = (
+                    self.store(self.fields, key, report[source], convert) or changed
+                )
         for source, target in {
             "nozzle_temper": "nozzle_current",
             "nozzle_target_temper": "nozzle_target",
@@ -179,6 +246,24 @@ class PrinterState:
             self.put(self.fields, "chamber_current", None)
             changed = True
         elif isinstance(device, dict):
+            changed = self.update_tool(device) or changed
+            airduct = device.get("airduct")
+            parts = airduct.get("parts") if isinstance(airduct, dict) else None
+            if isinstance(parts, list):
+                for part in parts:
+                    if not isinstance(part, dict) or "state" not in part:
+                        continue
+                    fan = AIRDUCT_FANS.get(number(part.get("id"), 255, True))
+                    if fan:
+                        changed = (
+                            self.store(
+                                self.fields,
+                                "fan_" + fan,
+                                part["state"],
+                                lambda v: number(v, 100, True),
+                            )
+                            or changed
+                        )
             ctc = device.get("ctc")
             info = ctc.get("info") if isinstance(ctc, dict) else None
             if isinstance(info, dict) and "temp" in info:
@@ -194,10 +279,116 @@ class PrinterState:
         ams = report.get("ams", MISSING)
         if ams is None:
             self.units.clear()
+            self.put(self.fields, "job_tray", None)
             changed = True
-        elif isinstance(ams, dict) and "ams" in ams:
-            changed = self.update_units(ams["ams"]) or changed
+        elif isinstance(ams, dict):
+            if "ams" in ams:
+                changed = self.update_units(ams["ams"]) or changed
+            if "tray_now" in ams and self.get(self.fields, "state") != "idle":
+                changed = (
+                    self.store(
+                        self.fields,
+                        "job_tray",
+                        ams["tray_now"],
+                        lambda v: number(v, 255, True),
+                    )
+                    or changed
+                )
         return changed
+
+    def print_phase(self, raw):
+        stage = number(raw, 255, True)
+        if stage == 0:
+            return (
+                "printing"
+                if self.get(self.fields, "state") == "printing"
+                else "unknown"
+            )
+        if stage is not None or raw in (-1, "-1"):
+            return PRINT_PHASES.get(stage, "unknown")
+        return None
+
+    def update_tool(self, device):
+        changed = False
+        extruder = device.get("extruder")
+        if isinstance(extruder, dict) and "state" in extruder:
+            state = number(extruder["state"], 65535, True)
+            if state is not None:
+                self.put(self.fields, "tool", (state >> 4) & 15)
+                changed = True
+        if isinstance(extruder, dict) and isinstance(extruder.get("info"), list):
+            for info in extruder["info"]:
+                if not isinstance(info, dict):
+                    continue
+                side = number(info.get("id"), 1, True)
+                slot = number(info.get("snow"), 65535, True)
+                if (
+                    side is None
+                    or slot is None
+                    or self.get(self.fields, "state") == "idle"
+                ):
+                    continue
+                external = (
+                    number(info.get("hnow"), 255, True) == 254
+                    or slot == (255 - side) << 8
+                )
+                self.put(
+                    self.fields,
+                    f"job_tray_{side}",
+                    "external" if external else slot,
+                )
+                changed = True
+        nozzle = device.get("nozzle")
+        if isinstance(nozzle, dict) and isinstance(nozzle.get("info"), list):
+            for info in nozzle["info"]:
+                if not isinstance(info, dict):
+                    continue
+                nozzle_id = number(info.get("id"), 255, True)
+                if nozzle_id is None:
+                    continue
+                diameter = nozzle_diameter(info.get("diameter"))
+                raw_type = info.get("type")
+                material = None
+                if isinstance(raw_type, str) and re.fullmatch(
+                    r"H[SHU]0[015]", raw_type
+                ):
+                    material = {
+                        "00": "stainless_steel",
+                        "01": "hardened_steel",
+                        "05": "tungsten_carbide",
+                    }[raw_type[-2:]]
+                self.put(
+                    self.fields,
+                    f"tool_nozzle_{nozzle_id}",
+                    {"diameter_mm": diameter, "material": material},
+                )
+                changed = True
+        return changed
+
+    def active_filament(self, tray, units, *, packed):
+        if tray == "external" or (not packed and tray == 254):
+            return {"external": True}
+        if tray is None:
+            return None
+        if packed:
+            # A dual-tool snow address stores the AMS ID above the local slot.
+            unit_id, slot_id = divmod(tray, 256)
+            if slot_id == 255:
+                return None
+        elif tray == 255:
+            return None
+        elif tray >= 128:
+            unit_id, slot_id = tray, 0
+        else:
+            unit_id, slot_id = divmod(tray, 4)
+        unit_id, slot_id = str(unit_id), str(slot_id)
+        for unit in units:
+            if unit["id"] == unit_id and any(
+                slot["id"] == slot_id and slot["occupied"] is not False
+                for slot in unit["slots"]
+            ):
+                return {"unit_id": unit_id, "slot_id": slot_id}
+        return None
 
     def clear_job(self):
         for key in list(self.fields):
@@ -322,6 +513,16 @@ class PrinterState:
                     "slots": slots,
                 }
             )
+        tool = self.get(self.fields, "tool")
+        dual_tool = self.fields.get("tool", (None, None, None))[2] == self.session
+        state = self.get(self.fields, "state") or "unknown"
+        nozzle = {
+            "diameter_mm": self.get(self.fields, "nozzle_diameter"),
+            "material": self.get(self.fields, "nozzle_material"),
+        }
+        if dual_tool:
+            nozzle = self.get(self.fields, f"tool_nozzle_{tool}") or {}
+        tray = self.get(self.fields, f"job_tray_{tool}" if dual_tool else "job_tray")
         return {
             "id": "primary",
             "connection": {
@@ -332,18 +533,38 @@ class PrinterState:
             "printer": {
                 "model": None,
                 "firmware_version": None,
-                "state": self.get(self.fields, "state") or "unknown",
+                "state": state,
+                "speed_mode": self.get(self.fields, "speed_mode"),
+                "nozzle": {
+                    "diameter_mm": nozzle.get("diameter_mm"),
+                    "material": nozzle.get("material"),
+                    "side": {0: "right", 1: "left"}.get(tool)
+                    if state not in ("idle", "finished")
+                    else None,
+                },
             },
             "job": {
-                key: self.get(self.fields, "job_" + key)
-                for key in (
-                    "name",
-                    "progress_percent",
-                    "remaining_minutes",
-                    "current_layer",
-                    "total_layers",
+                **{
+                    key: self.get(self.fields, "job_" + key)
+                    for key in (
+                        "name",
+                        "progress_percent",
+                        "remaining_minutes",
+                        "current_layer",
+                        "total_layers",
+                        "phase",
+                    )
+                },
+                "estimated_finish_at": self.get(self.fields, "job_estimated_finish_at")
+                if state == "printing"
+                else None,
+                "active_filament": self.active_filament(
+                    tray, ams_units, packed=dual_tool
                 )
+                if state not in ("idle", "finished")
+                else None,
             },
+            "fans": {key: self.get(self.fields, "fan_" + key) for key in FANS.values()},
             "temperatures": {
                 "nozzle": {
                     key: self.get(self.fields, "nozzle_" + key)

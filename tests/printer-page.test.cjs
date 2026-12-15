@@ -64,6 +64,49 @@ test('job text is escaped, progress accessible, AMS empty and single slot suppor
   assert.match(output.summary,/href="#printer"/);
   assert.doesNotMatch(output.summary,/unsafe/);
 });
+test('live job shows finish, phase, nozzle, active AMS and fan speeds',async()=>{
+  const f=await fixture();
+  const data=snapshot();
+  const printer=data.printers[0];
+  Object.assign(printer.job,{
+    phase:'changing_filament',
+    estimated_finish_at:'2026-01-01T13:11:00+00:00',
+    active_filament:{unit_id:'0',slot_id:'0'},
+  });
+  printer.printer.speed_mode='sport';
+  printer.printer.nozzle={side:'left',diameter_mm:0.6,material:'hardened_steel'};
+  printer.fans={part:0,auxiliary:60,chamber:null};
+  const output=f.context.printerMarkup(data).detail;
+  assert.match(output,/<time datetime="2026-01-01T13:11:00\+00:00">/);
+  assert.match(output,/Skifter filament/);
+  assert.match(output,/Venstre · 0,6 mm · Hærdet stål/);
+  assert.match(output,/<strong>AMS 2 Pro · Slot 1<\/strong>/);
+  assert.equal((output.match(/is-feeding/g)||[]).length,1);
+  assert.match(output,/Hastighedstilstand<\/span><strong>Sport/);
+  assert.match(output,/<meter min="0" max="100" value="0" aria-label="Emnekøling"/);
+  assert.match(output,/<meter min="0" max="100" value="60" aria-label="Hjælpeblæser"/);
+  assert.doesNotMatch(output,/Kammerudsugning/);
+
+  assert.match(output,/printer-active-filament" style="--filament:#000000"/);
+  printer.profile_id=7;
+  f.context.localStorage={getItem:key=>key==='filamentdb.printer-location-mapping.7'
+    ? JSON.stringify([{unit_id:'0',location_id:10},{unit_id:'128',location_id:20}])
+    : null};
+  f.context.inventoryState.spools=[
+    {location_id:10,location_slot:1,name:'Wrong spool',material:'PETG'},
+    {location_id:20,location_slot:1,name:'<Inventory spool>',material:'PETG Basic'},
+  ];
+  Object.assign(printer.ams_units[1].slots[0],{color:'#ED6F28',name:'Printer product',description:'Printer variant'});
+  printer.job.active_filament={unit_id:'128',slot_id:'0'};
+  const switched=f.context.printerMarkup(data).detail;
+  assert.match(switched,/printer-active-filament" style="--filament:#ED6F28"[\s\S]*?AMS HT · Slot 1 · PETG Basic · &lt;Inventory spool&gt;<\/strong>/);
+  assert.doesNotMatch(switched,/printer-active-filament" style="--filament:#000000"/);
+
+  printer.connection.stale=true;
+  const stale=f.context.printerMarkup(data).detail;
+  assert.doesNotMatch(stale,/printer-finish|is-feeding/);
+});
+
 test('polling only runs on Printer or Dashboard while visible, with no overlap',async()=>{
   let resolve;
   const f=await fixture(()=>new Promise(r=>{resolve=r;}));

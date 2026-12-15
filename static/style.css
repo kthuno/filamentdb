@@ -676,3 +676,29 @@ dialog:modal{overflow:auto;overscroll-behavior:contain}
 .printer-sync-summary.is-match,.printer-sync-row.is-match .printer-sync-result{color:var(--green)}
 .printer-sync-row.is-match{border-left:2px solid var(--green);padding-left:12px}
 .printer-sync-row.has-difference .printer-sync-result{color:#ffb86c}
+
+/* Live job details and printer cooling. */
+.printer-job-line{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:8px 0 16px}
+.printer-job-line .printer-job-name{margin:0}
+.printer-phase{padding:4px 10px;border:1px solid #8be9fd44;border-radius:20px;background:#8be9fd14;color:#8be9fd;font-size:12px}
+.is-stale .printer-phase{color:var(--muted);background:var(--bg);border-color:var(--line)}
+.printer-metrics .printer-finish{background:#bd93f916;border-color:#bd93f944}
+.printer-finish strong{color:var(--purple)}
+.printer-finish small{display:block;color:var(--muted);margin-top:4px}
+.printer-operation{display:flex;align-items:stretch;gap:14px;flex-wrap:wrap}
+.printer-fan-panel{flex:1 1 270px;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:#282a3638}
+.printer-fan-panel h3{margin:0 0 10px;color:var(--muted);font-size:12px;font-weight:500}
+.printer-fans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:10px 16px}
+.printer-fan{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;font-size:12px}
+.printer-fan strong{color:#8be9fd;font-variant-numeric:tabular-nums}
+.printer-fan meter{grid-column:1/-1;width:100%;height:7px;appearance:none;background:var(--line);border-radius:4px}
+.printer-fan meter::-webkit-meter-bar{height:7px;border:0;border-radius:4px;background:var(--line)}
+.printer-fan meter::-webkit-meter-optimum-value{background:#8be9fd;border-radius:4px}
+.printer-fan meter::-moz-meter-bar{background:#8be9fd;border-radius:4px}
+.printer-slot.is-feeding{border-color:var(--purple);box-shadow:inset 0 0 0 1px #bd93f940}
+.printer-slot.is-feeding .ams-slot-state{color:var(--purple);background:#bd93f91a}
+
+.printer-active-filament{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;column-gap:12px}
+.printer-active-filament>strong{font-size:clamp(15px,2vw,20px)}
+.printer-active-filament>.ams-reel{grid-area:1/2/3/3;width:clamp(36px,5vw,54px);height:auto;aspect-ratio:1;margin:0;border-width:3px}
+.printer-active-filament>.ams-reel::after{inset:30%;border-width:3px}

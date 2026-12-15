@@ -48,6 +48,118 @@ class PrinterStateTest(unittest.TestCase):
         self.assertEqual(self.snapshot()["job"], state["job"])
         self.assertIsNone(self.snapshot()["temperatures"]["nozzle"]["target"])
 
+    def test_live_job_details_follow_reports_and_expire_independently(self):
+        self.send(
+            {
+                "gcode_state": "RUNNING",
+                "mc_remaining_time": "12",
+                "stg_cur": 4,
+                "spd_lvl": 3,
+                "nozzle_diameter": "0.4",
+                "nozzle_type": "hardened_steel",
+                "cooling_fan_speed": "0",
+                "big_fan1_speed": "9",
+                "ams": {
+                    "tray_now": "128",
+                    "ams": [{"id": "128", "tray": [{"id": "0", "tray_type": "PETG"}]}],
+                },
+            }
+        )
+        report = self.snapshot()
+        self.assertEqual(report["job"]["phase"], "changing_filament")
+        self.assertEqual(
+            report["job"]["estimated_finish_at"], "2023-11-14T22:25:30+00:00"
+        )
+        self.assertEqual(
+            report["job"]["active_filament"], {"unit_id": "128", "slot_id": "0"}
+        )
+        self.assertEqual(report["printer"]["speed_mode"], "sport")
+        self.assertEqual(report["printer"]["nozzle"]["diameter_mm"], 0.4)
+        self.assertEqual(report["fans"]["part"], 0)
+        self.assertEqual(report["fans"]["auxiliary"], 60)
+
+        self.now += 20
+        self.send(
+            {
+                "bed_temper": 50,
+                "device": {"airduct": {"parts": [{"id": 16, "state": 72}]}},
+            }
+        )
+        self.assertEqual(self.snapshot()["job"], report["job"])
+        self.assertEqual(self.snapshot()["fans"]["part"], 72)
+        self.send({"ams": {"tray_now": 255}})
+        self.assertIsNone(self.snapshot()["job"]["active_filament"])
+        self.now += 10
+        self.assertIsNone(self.snapshot()["job"]["estimated_finish_at"])
+        self.assertIsNone(self.snapshot()["job"]["phase"])
+        self.assertIsNone(self.snapshot()["fans"]["auxiliary"])
+        self.assertEqual(self.snapshot()["fans"]["part"], 72)
+
+    def test_dual_extruder_switches_nozzle_and_filament_together(self):
+        self.send(
+            {
+                "gcode_state": "RUNNING",
+                "device": {
+                    "extruder": {
+                        "state": 16,
+                        "info": [
+                            {"id": 0, "hnow": 254, "snow": 65280},
+                            {"id": 1, "hnow": 0, "snow": 0},
+                        ],
+                    },
+                    "nozzle": {
+                        "info": [
+                            {"id": 0, "diameter": 0.4, "type": "HS00"},
+                            {"id": 1, "diameter": 0.6, "type": "HS01"},
+                        ]
+                    },
+                },
+                "ams": {"ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA"}]}]},
+            }
+        )
+        self.assertEqual(
+            self.snapshot()["printer"]["nozzle"],
+            {
+                "side": "left",
+                "diameter_mm": 0.6,
+                "material": "hardened_steel",
+            },
+        )
+        self.assertEqual(
+            self.snapshot()["job"]["active_filament"], {"unit_id": "0", "slot_id": "0"}
+        )
+        self.send({"device": {"extruder": {"state": 0}}})
+        self.assertEqual(self.snapshot()["printer"]["nozzle"]["side"], "right")
+        self.assertEqual(self.snapshot()["job"]["active_filament"], {"external": True})
+        self.send({"gcode_state": "IDLE", "ams": {"tray_now": 0}})
+        self.assertIsNone(self.snapshot()["job"]["active_filament"])
+
+    def test_dual_extruder_keeps_the_ams_id_when_the_slot_number_is_reused(self):
+        self.send(
+            {
+                "gcode_state": "RUNNING",
+                "device": {"extruder": {"state": 16, "info": [{"id": 1, "snow": 0}]}},
+                "ams": {
+                    "ams": [
+                        {"id": unit, "tray": [{"id": 0, "tray_type": "PETG"}]}
+                        for unit in (0, 1, 128)
+                    ]
+                },
+            }
+        )
+
+        def active():
+            return self.snapshot()["job"]["active_filament"]
+
+        self.assertEqual(active(), {"unit_id": "0", "slot_id": "0"})
+        for unit in (1, 128):
+            self.send(
+                {"device": {"extruder": {"info": [{"id": 1, "snow": str(unit * 256)}]}}}
+            )
+            self.assertEqual(active(), {"unit_id": str(unit), "slot_id": "0"})
+        self.send({"device": {"extruder": {"info": [{"id": 1, "snow": 0xFEFF}]}}})
+        self.assertIsNone(active())
+
     def test_job_lifecycle_and_unknown_states(self):
         self.send(
             {

@@ -220,8 +220,9 @@ Each entry contains:
 | Field | Contents |
 |---|---|
 | `connection` | `status`, ISO UTC `last_updated_at`, boolean `stale` |
-| `printer` | `model`, `firmware_version`, normalized `state` |
-| `job` | `name`, `progress_percent`, `remaining_minutes`, `current_layer`, `total_layers` |
+| `printer` | `model`, `firmware_version`, normalized `state`, `speed_mode`, and nozzle diameter, material, and active side when available |
+| `job` | `name`, `progress_percent`, `remaining_minutes`, `current_layer`, `total_layers`, `phase`, `estimated_finish_at`, `active_filament` |
+| `fans` | Part, auxiliary, chamber exhaust, and hotend cooling percentages when reported |
 | `temperatures` | Nozzle/bed `current` and `target`, chamber `current` |
 | `ams_units` | Local `id`, `model`, `temperature`, `humidity_level`, `humidity_percent`, `slots` |
 | AMS slot | Local `id`, `occupied`, `material`, `description`, `color`, `remaining_percent` |
@@ -236,6 +237,13 @@ in percent, never measured inventory grams. `humidity_percent` uses the reported
 AMS `humidity_raw` value (0–100) and is displayed as `% RH` when available;
 otherwise the UI shows the reported `humidity_level`, without converting it to
 a percentage. See the [upstream field reference](https://synman.github.io/bambu-printer-manager/data-dictionary/#humidity_raw).
+The Printer page shows the estimated finish in the browser's local time. It
+uses the timestamp of the remaining-time report, so other telemetry updates do
+not push the estimate forward. The active filament highlights its AMS slot when
+the reported tray matches the current AMS data. The active filament card uses the spool name and material from the corresponding inventory location and slot when an AMS-to-location mapping has been saved in the current browser. Supported phase codes, speed
+modes, nozzle readings, and fan speeds appear when the printer reports them.
+[Telemetry field reference](https://synman.github.io/bambu-printer-manager/data-dictionary/)
+
 Drying values, packed extruder temperatures and
 hardware model/firmware extraction are intentionally omitted until their exact
 schema and meanings have been verified. Model/firmware fields currently remain

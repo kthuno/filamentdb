@@ -2,6 +2,10 @@
 
 Applies to the entire repository. See [README.md](README.md) for an overview and topic guides in `docs/`.
 
+## Local installation context
+
+Read `AGENTS.local.md` in the repository root if it exists. Use it alongside this guide for tasks related to the local installation. Keep its contents private and out of tracked files, GitHub issues, pull requests, and published artifacts.
+
 ## Documentation and language
 
 - Track TODOs, planned work, and follow-up tasks as GitHub issues in this repository. Do not create or maintain a `TODO.md` file.
