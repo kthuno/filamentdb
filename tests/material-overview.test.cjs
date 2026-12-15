@@ -45,7 +45,7 @@ test('renders empty overview and escapes material names', () => {
 test('identical rolls share one card with summed weight and individual edit buttons', () => {
   context.records = [
     {id:1,name:'PLA White',material:'PLA Basic',manufacturer:'Bambu',color_hex:'#ffffff',weight:1000,remaining:200,location:'AMS'},
-    {id:2,name:'PLA White',material:'PLA Basic',manufacturer:'Bambu',color_hex:'#ffffff',weight:1000,remaining:1000,location:'Shelf'},
+    {id:2,name:'PLA White',material:'PLA Basic',manufacturer:'Bambu',color_hex:'#FFFFFF',weight:1000,remaining:1000,location:'Shelf'},
   ];
   const groups = JSON.parse(vm.runInContext('JSON.stringify(groupFilaments(records))',context));
   assert.equal(groups.length,1);

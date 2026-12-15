@@ -70,6 +70,24 @@ def _preserve_spool_ids(conn):
         conn.execute(definition["sql"])
 
 
+def normalize_spool_colors(conn):
+    migration = "uppercase_spool_colors_v1"
+    if conn.execute(
+        "SELECT name FROM migrations WHERE name=?", (migration,)
+    ).fetchone():
+        return
+    updates = [
+        (color.upper(), row["id"])
+        for row in conn.execute("SELECT id, color_hex FROM filaments")
+        if isinstance(color := row["color_hex"], str)
+        and re.fullmatch(r"#[0-9A-Fa-f]{6}", color)
+        and color != color.upper()
+    ]
+    if updates:
+        conn.executemany("UPDATE filaments SET color_hex=? WHERE id=?", updates)
+    conn.execute("INSERT INTO migrations (name) VALUES (?)", (migration,))
+
+
 def initialize():
     """Upgrade existing databases in place; column checks make restarts repeatable."""
     if os.environ.get("DATABASE_BACKEND", "sqlite") == "mysql":
@@ -84,6 +102,7 @@ def initialize():
             conn.commit()
             mysql_backend.seed(conn)
             seed_materials(conn)
+            normalize_spool_colors(conn)
             seed_material_profiles(conn)
             sync_ams_slots(conn, migrating=True)
         return
@@ -324,6 +343,8 @@ def initialize():
             conn.execute(
                 "ALTER TABLE filaments ADD COLUMN material_subtype VARCHAR(100) NOT NULL DEFAULT ''"
             )
+        if "color_hex" in columns:
+            normalize_spool_colors(conn)
         if "material" in columns:
             seed_materials(conn)
         initialize_knowledge(conn)

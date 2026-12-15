@@ -293,7 +293,7 @@ class ApiTest(unittest.TestCase):
             "bed_temp": 0,
             "weight": 1000,
             "remaining": 1000,
-            "color_hex": "#ffffff",
+            "color_hex": "#a1b2c3",
             "location_id": place["id"],
             "location_slot": 1,
         }
@@ -311,6 +311,7 @@ class ApiTest(unittest.TestCase):
         self.request("/api/filaments", "POST", payload)
         spool = json.load(self.request("/api/filaments"))[0]
         self.assertEqual(spool["active_slot"], "HT test")
+        self.assertEqual(spool["color_hex"], "#A1B2C3")
         self.assertEqual(spool["material_subtype"], "Sparkle")
         self.request(
             "/api/material-subtypes", "PUT", {"name": "Sparkle", "new_name": "Silk"}
@@ -1985,6 +1986,33 @@ class MigrationTest(unittest.TestCase):
                     "INSERT INTO filaments (name,label_token) VALUES ('Second','replacement')"
                 )
                 self.assertEqual(cursor.lastrowid, 18)
+
+    def test_existing_hex_colors_are_normalized_once(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(database, "DB", Path(directory) / "inventory.sqlite3"),
+        ):
+            database.initialize()
+            with database.transaction() as conn:
+                conn.execute(
+                    "DELETE FROM migrations WHERE name='uppercase_spool_colors_v1'"
+                )
+                conn.executemany(
+                    "INSERT INTO filaments (name, manufacturer, material, weight, remaining, color_hex, label_token) VALUES ('Existing', 'Test', 'PLA', 1000, 1000, ?, ?)",
+                    [("#a1B2c3", "existing-1"), ("legacy", "existing-2")],
+                )
+            database.initialize()
+            database.initialize()
+            with database.transaction() as conn:
+                self.assertEqual(
+                    [
+                        (row["color_hex"], row["label_token"])
+                        for row in conn.execute(
+                            "SELECT color_hex, label_token FROM filaments ORDER BY id"
+                        )
+                    ],
+                    [("#A1B2C3", "existing-1"), ("legacy", "existing-2")],
+                )
 
     def test_existing_database_is_preserved_and_migration_is_repeatable(self):
         original = database.DB
