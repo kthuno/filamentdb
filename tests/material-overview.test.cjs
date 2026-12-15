@@ -814,7 +814,7 @@ test('database material suggestions escape names and do not retain hardcoded def
   assert.match(nodes.get('#material-list').innerHTML,/&lt;PETG&gt;/);
   assert.doesNotMatch(nodes.get('#material-list').innerHTML,/<PETG>/);
   vm.runInContext('populateMaterialTypes([])',context);
-  assert.equal(nodes.get('#material-list').innerHTML,'');
+  assert.equal(nodes.get('#material-list').innerHTML,'<option value="">Materialetype</option>');
 });
 
 test('clicking an overview type filters matching rolls including normalized variants', () => {

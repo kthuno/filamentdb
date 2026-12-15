@@ -77,9 +77,25 @@ def save_filament(conn, payload, identity=None):
         )
     elif data["location_slot"] is not None:
         raise ValueError("Vælg en placering til slottet.")
-    from .materials import remember_material
+    from .materials import find_material
 
-    remember_material(conn, data["material"])
+    if (
+        old
+        and "material_subtype" not in payload
+        and data["material"] == old["material"]
+    ):
+        data["material_subtype"] = old["material_subtype"]
+    for field in ("material", "material_subtype"):
+        if (old and data[field] == old[field]) or (
+            field == "material_subtype" and not data[field]
+        ):
+            continue
+        name = find_material(conn, data[field], subtype=field == "material_subtype")
+        if name is None:
+            raise ValueError(
+                "Vælg en materialetype eller undertype fra Administration."
+            )
+        data[field] = name
     # SQL identifiers come from validated field names; all user values are parameters.
     keys = sorted(data)
     if creating:

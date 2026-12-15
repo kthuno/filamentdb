@@ -59,7 +59,7 @@ function browserFixture(hash='') {
     '/locales/index.json':JSON.parse(fs.readFileSync('static/locales/index.json','utf8')),
     '/locales/da.json':JSON.parse(fs.readFileSync('static/locales/da.json','utf8')),
     '/api/filaments':[{id:1,name:'PLA',label_token:'stable',material:'PLA',color:'Sort',color_hex:'#000000',weight:1000,remaining:500,diameter:1.75,purchase_format:'spool'}],
-    '/api/locations':[], '/api/material-types':['PLA'],
+    '/api/locations':[], '/api/material-types':['PLA'], '/api/material-subtypes':[],
     '/api/consumption':[{id:1,filament_id:1,name:'PLA',material:'PLA',grams:20,created_at:'2026-11-01 10:00:00'}],
     '/api/filaments/1/consumption':[],
     '/api/version':{version:'1.2.3',database:'sqlite'},

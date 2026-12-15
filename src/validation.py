@@ -12,6 +12,7 @@ FIELDS = {
     "name",
     "manufacturer",
     "material",
+    "material_subtype",
     "color",
     "color_hex",
     "purchase_date",

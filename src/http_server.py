@@ -112,11 +112,11 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         ):
             return "knowledge_categories", int(parts[2]) if len(parts) == 3 else None
         if (
-            resource == "material-types"
+            resource in {"material-types", "material-subtypes"}
             and len(parts) == 2
             and self.command in {"POST", "PUT", "DELETE"}
         ):
-            return "material_types", None
+            return resource.replace("-", "_"), None
         if resource == "knowledge":
             if len(parts) == 2 and self.command == "POST":
                 return "knowledge", None
@@ -262,7 +262,13 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
             payload = None
             if (
                 self.command != "DELETE"
-                or resource in {"material_types", "label_templates", "printer_profiles"}
+                or resource
+                in {
+                    "material_types",
+                    "material_subtypes",
+                    "label_templates",
+                    "printer_profiles",
+                }
             ) and resource not in {"knowledge_publish", "knowledge_archive"}:
                 limit = {
                     "label_templates": MAX_TEMPLATE * 2,
@@ -344,10 +350,12 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         if resource == "label_templates":
             mutate_template(conn, self.command, identity, payload)
             return 200
-        if resource == "material_types":
+        if resource in {"material_types", "material_subtypes"}:
             from .materials import mutate_material
 
-            mutate_material(conn, self.command, payload)
+            mutate_material(
+                conn, self.command, payload, subtype=resource == "material_subtypes"
+            )
             return 201 if self.command == "POST" else 200
         if resource.startswith("knowledge"):
             from .knowledge import (

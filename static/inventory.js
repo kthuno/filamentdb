@@ -8,7 +8,15 @@ import { populateLocations } from './locations.js';
 let lastHandledLink = null;
 function resetSpoolLink() { lastHandledLink = null; }
 // Inventory cards, filters and spool editing.
-function populateMaterialTypes(names) { $('#material-list').innerHTML = names.map(name => '<option value="' + esc(name) + `"></option>`).join(''); }
+function populateMaterialTypes(names) {
+  for (const [selector, options] of [['#material-list', names], ['#material-subtype-options', inventoryState.materialSubtypes]]) {
+    const select = $(selector);
+    const previous = select.value;
+    select.innerHTML = `<option value="">${th(selector === '#material-list' ? 'admin.material_name' : 'ui.ikke_angivet_898bb9')}</option>`
+      + options.map(name => `<option>${esc(name)}</option>`).join('');
+    select.value = previous || '';
+  }
+}
 const materialKey = value => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('da');
 function summarizeMaterials(records) {
   const groups = new Map();
@@ -48,7 +56,7 @@ function renderMaterialOverview(materials, inventory) {
 }
 function groupFilaments(records) {
   const groups = new Map();
-  const fields = ['name', 'manufacturer', 'material', 'product_id', 'product_url', 'color', 'color_hex', 'transparency', 'diameter', 'weight', 'purchase_format', 'archived'];
+  const fields = ['name', 'manufacturer', 'material', 'material_subtype', 'product_id', 'product_url', 'color', 'color_hex', 'transparency', 'diameter', 'weight', 'purchase_format', 'archived'];
   for (const spool of records) {
     const key = JSON.stringify(fields.map(field => spool[field] ?? ''));
     if (!groups.has(key)) groups.set(key, {...spool, remaining: 0, weight: 0, members: []});
@@ -91,7 +99,7 @@ function renderInventory() {
   if ($('#sort').value === 'name') groups.sort((a,b) => a.name.localeCompare(b.name,getLocale())); if ($('#sort').value === 'remaining') groups.sort((a,b) => a.remaining-b.remaining);
   $('#count').textContent = t("ui.kort_6b5c86", {p0: filtered.length, p1: tn("ui.spole_8101b6", "ui.spoler_cde0a7", filtered.length, false), p2: groups.length});
   if ($('#sort').value === 'location') groups.sort(compareLocations);
-  $('#cards').innerHTML = groups.map(s => { const percent = Math.round(s.remaining/s.weight*100); const color = /^#[a-f0-9]{6}$/i.test(s.color_hex) ? s.color_hex : '#bd93f9'; return `<article class="card${s.members.length > 1 ? ' grouped-card' : ''}" tabindex="0" ${s.members.length === 1 ? `data-edit="${s.id}" aria-label="${th("ui.rediger_4d69d1", {p1: esc(s.name)})}"` : `data-expand aria-label="${th("ui.vaelg_en_spole_fra_30faee", {p0: esc(s.name)})}"`}><div class="card-body"><div class="spool-card-heading"><div class="spool-card-copy"><div class="spool-card-labels"><span class="badge">${esc(s.material)}</span>${s.members.length > 1 ? `<span class="quantity-badge">${th("ui.spoler_9cc3c1", {p0: s.members.length})}</span>` : ''}</div><div class="manufacturer">${esc(s.manufacturer)}</div><h3>${esc(s.name)}${s.archived ? ` <small class="archived-label">${th("ui.arkiveret_e47d8a")}</small>` : ''}</h3><div class="product-id">${s.product_id ? `${th("ui.produkt_id_ed128a", {p0: esc(s.product_id)})}` : ''}</div><div class="color-name"><span class="swatch" style="background:${color}"></span>${th("ui.mm_cd3f10", {p9: esc(s.color || (s.transparency === 'transparent' ? t("ui.klar_79aac7") : t("ui.ingen_farve_angivet_930385"))), p10: s.transparency === 'transparent' ? th("ui.transparent_c8a1fe") : '', p11: number(s.diameter)})}</div><div class="purchase-format">${esc(purchaseLabel(s.purchase_format))}</div></div><div class="spool-card-graphic" style="--spool:${color}" aria-hidden="true"><div class="spool${s.transparency === 'transparent' ? ' transparent-spool' : ''}"></div></div></div><div class="spool-card-buttons"><button class="add-more" data-more="${s.id}">${th("ui.tilfoej_flere_930012")}</button>${productLink(s.product_url) ? `<a class="repurchase" href="${esc(productLink(s.product_url))}" target="_blank" rel="noopener noreferrer">${th("ui.genkoeb_0bf2e8")}</a>` : ''}</div><div class="weight-label"><span><b>${number(s.remaining)} g</b>${th("ui.g_1b1ff7", {p17: number(s.weight)})}</span><span>${th("ui.tilbage_312c7e", {p19: percent})}</span></div><div class="bar"><span style="width:${percent}%;${percent<20?'background:#ffb86c':''}"></span></div><div class="card-bottom"><span class="location" title="${esc(s.location)}">⌖ ${esc(s.location || t("ui.ingen_placering_96a4dd"))}</span>${s.members.length === 1 ? `<div class="card-actions">${spoolActionButtons(s)}</div>` : `<span>${th("ui.samlet_vaegt_22607d")}</span>`}</div>${s.members.length > 1 ? `<details class="spool-members"><summary>${th("ui.se_og_rediger_spoler_6b9775", {p0: s.members.length})}</summary>${s.members.map(item => `<div class="spool-member" data-edit="${item.id}" tabindex="0" aria-label="${th("ui.rediger_4d69d1", {p1: esc(item.name)})}"><div><strong>${th("ui.g_bc1299", {p2: esc(item.name), p3: number(item.remaining)})}</strong><small>${esc(item.active_slot || item.location || t("ui.ingen_placering_96a4dd"))}${item.purchase_date ? th("ui.koebt_f68e8d") + esc(item.purchase_date) : ''}</small></div><div class="card-actions">${spoolActionButtons(item)}</div></div>`).join('')}</details>` : ''}</div></article>`; }).join('');
+  $('#cards').innerHTML = groups.map(s => { const percent = Math.round(s.remaining/s.weight*100); const color = /^#[a-f0-9]{6}$/i.test(s.color_hex) ? s.color_hex : '#bd93f9'; return `<article class="card${s.members.length > 1 ? ' grouped-card' : ''}" tabindex="0" ${s.members.length === 1 ? `data-edit="${s.id}" aria-label="${th("ui.rediger_4d69d1", {p1: esc(s.name)})}"` : `data-expand aria-label="${th("ui.vaelg_en_spole_fra_30faee", {p0: esc(s.name)})}"`}><div class="card-body"><div class="spool-card-heading"><div class="spool-card-copy"><div class="spool-card-labels"><span class="badge">${esc([s.material,s.material_subtype].filter(Boolean).join(' '))}</span>${s.members.length > 1 ? `<span class="quantity-badge">${th("ui.spoler_9cc3c1", {p0: s.members.length})}</span>` : ''}</div><div class="manufacturer">${esc(s.manufacturer)}</div><h3>${esc(s.name)}${s.archived ? ` <small class="archived-label">${th("ui.arkiveret_e47d8a")}</small>` : ''}</h3><div class="product-id">${s.product_id ? `${th("ui.produkt_id_ed128a", {p0: esc(s.product_id)})}` : ''}</div><div class="color-name"><span class="swatch" style="background:${color}"></span>${th("ui.mm_cd3f10", {p9: esc(s.color || (s.transparency === 'transparent' ? t("ui.klar_79aac7") : t("ui.ingen_farve_angivet_930385"))), p10: s.transparency === 'transparent' ? th("ui.transparent_c8a1fe") : '', p11: number(s.diameter)})}</div><div class="purchase-format">${esc(purchaseLabel(s.purchase_format))}</div></div><div class="spool-card-graphic" style="--spool:${color}" aria-hidden="true"><div class="spool${s.transparency === 'transparent' ? ' transparent-spool' : ''}"></div></div></div><div class="spool-card-buttons"><button class="add-more" data-more="${s.id}">${th("ui.tilfoej_flere_930012")}</button>${productLink(s.product_url) ? `<a class="repurchase" href="${esc(productLink(s.product_url))}" target="_blank" rel="noopener noreferrer">${th("ui.genkoeb_0bf2e8")}</a>` : ''}</div><div class="weight-label"><span><b>${number(s.remaining)} g</b>${th("ui.g_1b1ff7", {p17: number(s.weight)})}</span><span>${th("ui.tilbage_312c7e", {p19: percent})}</span></div><div class="bar"><span style="width:${percent}%;${percent<20?'background:#ffb86c':''}"></span></div><div class="card-bottom"><span class="location" title="${esc(s.location)}">⌖ ${esc(s.location || t("ui.ingen_placering_96a4dd"))}</span>${s.members.length === 1 ? `<div class="card-actions">${spoolActionButtons(s)}</div>` : `<span>${th("ui.samlet_vaegt_22607d")}</span>`}</div>${s.members.length > 1 ? `<details class="spool-members"><summary>${th("ui.se_og_rediger_spoler_6b9775", {p0: s.members.length})}</summary>${s.members.map(item => `<div class="spool-member" data-edit="${item.id}" tabindex="0" aria-label="${th("ui.rediger_4d69d1", {p1: esc(item.name)})}"><div><strong>${th("ui.g_bc1299", {p2: esc(item.name), p3: number(item.remaining)})}</strong><small>${esc(item.active_slot || item.location || t("ui.ingen_placering_96a4dd"))}${item.purchase_date ? th("ui.koebt_f68e8d") + esc(item.purchase_date) : ''}</small></div><div class="card-actions">${spoolActionButtons(item)}</div></div>`).join('')}</details>` : ''}</div></article>`; }).join('');
   $('#empty').hidden = filtered.length !== 0;
   $('#empty h2').textContent = inventoryState.spools.length ? t("ui.ingen_spoler_matcher_din_soegning_3382ad") : t("ui.et_godt_print_starter_med_en_spole_0f556f");
   $('#empty p').textContent = inventoryState.spools.length ? t("ui.proev_en_anden_soegning_eller_juster_dine_filtre_50d16c") : t("ui.tilfoej_din_foerste_spole_og_faa_overblik_over_d_0119c2");
@@ -106,6 +114,7 @@ function edit(id) {
   $('#archive-info').hidden = !spool?.archived;
   const form = $('#form');
   form.reset();
+  populateMaterialTypes(inventoryState.materialTypes);
   form.elements.id.value = id || '';
   $('#quantity-field').hidden = Boolean(id);
   form.elements.quantity.disabled = Boolean(id);
@@ -116,6 +125,12 @@ function edit(id) {
     const field = form.elements.namedItem(key);
     if (field) field.value = value;
   }
+  if (spool?.material && !form.elements.material.value) {
+    const option = document.createElement('option');
+    option.value = option.textContent = spool.material;
+    form.elements.material.add(option);
+    form.elements.material.value = spool.material;
+  }
   populateLocations(id);
   $('#editor').showModal();
 }
@@ -124,9 +139,12 @@ function addMore(id) {
   if (!source) return;
   edit();
   const form = $('#form');
-  for (const key of ['name','manufacturer','material','color','color_hex','transparency','product_id','product_url','purchase_format','weight','diameter','price','nozzle_temp','bed_temp']) {
+  for (const key of ['name','manufacturer','material','material_subtype','color','color_hex','transparency','product_id','product_url','purchase_format','weight','diameter','price','nozzle_temp','bed_temp']) {
     if (form.elements.namedItem(key)) form.elements.namedItem(key).value = source[key] ?? '';
   }
+  form.elements.material.value = inventoryState.materialTypes.find(
+    name => materialKey(name) === materialKey(source.material)
+  ) ?? '';
   form.elements.remaining.value = source.weight;
   const today = new Date();
   form.elements.purchase_date.value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;

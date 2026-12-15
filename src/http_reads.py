@@ -98,11 +98,13 @@ class ReadRoutes:
                     )
                 ]
             return self.respond(200, rows)
-        if path == "/api/material-types":
+        if path in {"/api/material-types", "/api/material-subtypes"}:
             from .materials import list_materials
 
             with closing(connect()) as conn:
-                materials = list_materials(conn)
+                materials = list_materials(
+                    conn, subtype=path == "/api/material-subtypes"
+                )
             details = parse_qs(urlparse(self.path).query).get("details") == ["1"]
             return self.respond(
                 200, materials if details else [item["name"] for item in materials]

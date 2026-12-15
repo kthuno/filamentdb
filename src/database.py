@@ -317,6 +317,13 @@ def initialize():
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
             grams REAL, product_url TEXT NOT NULL, note TEXT NOT NULL)""")
         conn.execute("CREATE TABLE IF NOT EXISTS material_types (name TEXT NOT NULL)")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS material_subtypes (name TEXT NOT NULL)"
+        )
+        if "material_subtype" not in columns:
+            conn.execute(
+                "ALTER TABLE filaments ADD COLUMN material_subtype VARCHAR(100) NOT NULL DEFAULT ''"
+            )
         if "material" in columns:
             seed_materials(conn)
         initialize_knowledge(conn)

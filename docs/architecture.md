@@ -135,3 +135,10 @@ comparison and apply. Signed approvals include the profile ID/revision; apply
 also checks the committed selection during the handover window. Browser mappings
 are scoped to the saved profile ID and switches invalidate existing previews.
 This explicit user action is separate from read-only background status polling.
+
+
+Spools store the material type and optional subtype separately. Administration
+maintains two shared catalogs. Existing material names are preserved and
+existing spools start with an empty subtype. A referenced subtype can be
+renamed across its spools, but cannot be deleted while referenced. Printer
+comparison uses the material type.

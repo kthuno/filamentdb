@@ -238,6 +238,14 @@ def initialize(conn):
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin""")
     conn.execute("""CREATE TABLE IF NOT EXISTS material_types (
         name TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS material_subtypes (
+        name TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin""")
+    if not conn.execute(
+        "SHOW COLUMNS FROM filaments LIKE 'material_subtype'"
+    ).fetchone():
+        conn.execute(
+            "ALTER TABLE filaments ADD COLUMN material_subtype VARCHAR(100) NOT NULL DEFAULT ''"
+        )
     conn.execute("""CREATE TABLE IF NOT EXISTS archive_files (
         id BIGINT PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL, note TEXT NOT NULL,
         filename TEXT NOT NULL, storage_key VARCHAR(36) NOT NULL UNIQUE,

@@ -2,6 +2,13 @@
   "language": "en",
   "locale": "en-GB",
   "messages": {
+    "api.subtype_in_use": "The subtype is used by spools and cannot be deleted.",
+    "admin.subtype_empty": "No subtypes yet.",
+    "admin.subtype_delete_confirm": "Delete subtype {name}?",
+    "admin.subtypes": "Subtypes",
+    "admin.subtype_name": "Subtype",
+    "admin.subtype_create": "Create subtype",
+    "api.pick_catalog_material": "Choose a material type or subtype from Administration.",
     "api.3mf_pakken_er_for_stor_eller_indeholder_for_mang_422e6b": "The 3MF package is too large or contains too many files.",
     "api.ai_forslaget_mangler_titel_eller_observation_8f9749": "The AI suggestion is missing a title or observation.",
     "api.ai_kunne_ikke_behandle_noten_du_kan_oprette_arti_717f80": "AI could not process the note. You can create the article manually.",
