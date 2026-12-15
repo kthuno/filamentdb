@@ -102,6 +102,7 @@ def validate(data):
 
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", result["color_hex"]):
         raise ValueError("Ugyldig farvekode.")
+    result["color_hex"] = result["color_hex"].upper()
     for field in ("purchase_date", "opened_date"):
         if result[field]:
             try:

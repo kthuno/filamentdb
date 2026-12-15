@@ -92,7 +92,7 @@ function groupFilaments(records, byLocation = false) {
   const groups = new Map();
   const fields = ['name', 'manufacturer', 'material', 'material_subtype', 'product_id', 'product_url', 'color', 'color_hex', 'transparency', 'diameter', 'weight', 'purchase_format', 'archived'];
   for (const spool of records) {
-    const keyParts = fields.map(field => spool[field] ?? '');
+    const keyParts = fields.map(field => field === 'color_hex' ? (spool.color_hex || '').toUpperCase() : spool[field] ?? '');
     if (byLocation) {
       keyParts.push(spool.location_id ?? spool.location ?? '', spool.location_slot ?? null);
     }
