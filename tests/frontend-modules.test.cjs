@@ -96,7 +96,7 @@ test('ES-module entry starts dashboard and all imports without leaking globals',
   assert.equal(nodes.get('#total').textContent,1);
   assert.match(nodes.get('#cards').innerHTML,/PLA/);
   assert.match(nodes.get('#usage-statistics-summary').innerHTML,/20/);
-  assert.equal(nodes.get('#app-version').textContent,'Filament DB v1.2.3');
+  assert.equal(nodes.get('#app-version').textContent,'v1.2.3');
   graph.namespace.initApp();
   assert.equal(events.filter(([event])=>event==='hashchange').length,1);
   const visit=(module,ancestors=[])=>{

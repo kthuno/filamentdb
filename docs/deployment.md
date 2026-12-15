@@ -96,7 +96,7 @@ If deployment reports that the container name is already in use, check its proje
 
 ## Versioning and updates
 
-Run `python3 -m src.deploy` from the project root. The script checks Compose configuration, reads and validates the existing `VERSION` without changing the file, builds and recreates the app container, and waits for its healthcheck. The version is embedded in the image and shown in the footer through `/api/version`. That endpoint also reports the configured database backend, showing SQLite locally and MySQL in production. Reload after updating.
+Run `python3 -m src.deploy` from the project root. The script checks Compose configuration, reads and validates the existing `VERSION` without changing the file, builds and recreates the app container, and waits for its healthcheck. The version is embedded in the image and shown below the brand in the sidebar through `/api/version`. That endpoint also reports the configured database backend, showing SQLite locally and MySQL in production. Reload after updating.
 
 A lock prevents concurrent deployments from the same checkout. Ordinary deployments, including failed attempts and retries, leave `VERSION` untouched. Set and commit the release version explicitly before deployment, or request a component change with `--bump`. An explicit bump is reserved before the build and retained after failure. A retry without `--bump` uses that existing version; repeating `--bump` increments it again. Major/minor reset subsequent components:
 

@@ -73,7 +73,7 @@ async function loadVersionInfo() {
     const data=await request('/api/version');
     databaseBackend=data.database;
     const database={sqlite:'SQLite',mysql:'MySQL'}[data.database] || t('ui.database_fa7fe6');
-    $('#app-version').textContent=t('ui.filament_db_v_9d6f6e',{p0:data.version});
+    $('#app-version').textContent=`v${data.version}`;
     $('#admin-app-version').textContent=data.version;
     $('#admin-database').textContent=database;
     $('#admin-info-error').textContent='';

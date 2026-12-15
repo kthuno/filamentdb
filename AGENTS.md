@@ -94,7 +94,7 @@ Start locally with `python3 -m src.app` and open `http://127.0.0.1:49173`. Prese
 - Show the material type only in the card's top-left label, using purple text.
 - Preserve transparent filament, product IDs, repurchase links, grouped cards with counts, and individual consumption history.
 - Browser installation uses `static/manifest.webmanifest` and local PNG icons. Installed apps use browser-native controls; do not reintroduce a sidebar refresh toolbar. Preserve the Filament DB name, standalone display, and network-based data access without a service worker or offline cache.
-- Show the version in the footer. Do not reintroduce the text “Dracula palette”.
+- Show the version below the brand at the top of the sidebar. Do not reintroduce the text “Dracula palette”.
 
 ## Deployment and versioning
 

@@ -965,7 +965,7 @@ test('QR material heading uses a safe spool color and escapes the material name'
 
 test('A4 action reveals its adjacent workflow and generates selectable labels', () => {
   const html=fs.readFileSync('static/index.html','utf8');
-  const view=html.slice(html.indexOf('<section id="qr-labels-view"'),html.indexOf('<footer>'));
+  const view=html.slice(html.indexOf('<section id="qr-labels-view"'),html.indexOf('</main>'));
   const a4=view.slice(view.indexOf('<section id="a4-labels-section"'));
   assert.ok(!view.includes('id="label-gallery-panel"'));
   assert.ok(a4.indexOf('id="all-labels-open"')<a4.indexOf('id="all-labels-panel"'));
@@ -1008,10 +1008,11 @@ test('Administration stays below primary navigation without printer management',
   assert.ok(!mainNav.includes('id="nav-admin"'));
   assert.match(html,/<\/nav><nav class="admin-nav"[^>]*><a class="nav" id="nav-admin" href="#admin"/);
   assert.match(html,/<span data-i18n-text="0:admin.title">Administration<\/span><\/a><\/nav><\/aside>/);
+  assert.match(html, /<a class="brand"[^>]*>.*?<\/a><div class="sidebar-version"><span id="app-version"[^>]*>[^<]*<\/span><\/div><div class="workspace"/);
   assert.ok(!html.includes('class="aside-bottom"'));
   assert.ok(!html.includes('id="reload-app"'));
   const qr=html.slice(html.indexOf('<section id="qr-labels-view"'),html.indexOf('<section id="admin-view"'));
-  const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('<footer>'));
+  const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('</main>'));
   assert.ok(!qr.includes('id="m220-panel"'));
   for(const id of ['m220-panel','m220-enabled','m220-availability','m220-connect','m220-density','m220-feed','m220-chunk'])assert.ok(!admin.includes('id="'+id+'"'));
   assert.ok(!qr.includes('admin.printer_settings'));
@@ -1019,11 +1020,9 @@ test('Administration stays below primary navigation without printer management',
 
 test('Administration owns language, build plate management and category editing without moving daily selectors',()=>{
   const html=fs.readFileSync('static/index.html','utf8');
-  const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('<footer>'));
-  const footer=html.slice(html.indexOf('<footer>'),html.indexOf('</footer>'));
+  const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('</main>'));
   assert.ok(!html.includes('id="nav-build-plates"'));
   for(const id of ['language-select','language-error','build-plate-form','build-plate-list','knowledge-category-admin-list','knowledge-category-form'])assert.ok(admin.includes('id="'+id+'"'),id);
-  assert.ok(!footer.includes('id="language-select"'));
   const lessons=html.slice(html.indexOf('<section id="knowledge-view"'),html.indexOf('<section id="locations-view"'));
   assert.ok(lessons.includes('id="knowledge-category-list"'));
   assert.ok(!lessons.includes('id="knowledge-category-form"'));

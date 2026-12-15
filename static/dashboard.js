@@ -43,15 +43,15 @@ function updateUsageStatisticsYears() {
 function renderOngoingPrints() {
   const prints=groupUsage(usageState.entries).filter(group=>group.project && !group.waste && group.entry.print_status==='in_progress');
   $('#ongoing-prints-count').textContent=String(prints.length);
-  $('#ongoing-prints').innerHTML=prints.map(({entry,grams,items})=>`<article class="ongoing-print"><div><strong>${esc(entry.project_name)}</strong><span class="print-status in-progress">${th('ui.igangvaerende_11ccd3')}</span><p>${th('dashboard.ongoing_details',{date:esc(entry.print_date),spools:items.length,grams:number(grams),duration:esc(formatPrintTime(entry.duration_minutes))})}</p></div><button type="button" data-open-ongoing-print="${entry.print_id}" aria-label="${th('ui.rediger_print_584172',{p1:esc(entry.project_name)})}">${th('dashboard.open_print')}</button></article>`).join('') || `<p>${th('dashboard.no_ongoing_prints')}</p>`;
+  $('#ongoing-prints').innerHTML=prints.map(({entry,grams,items})=>`<article class="ongoing-print"><div><strong>${esc(entry.project_name)}</strong><span class="print-status in-progress">${th('ui.igangvaerende_11ccd3')}</span><p>${th('dashboard.ongoing_details',{date:esc(entry.print_date),spools:items.length,grams:number(grams),duration:esc(formatPrintTime(entry.duration_minutes))})}</p></div><button type="button" data-open-dashboard-print="${entry.print_id}" aria-label="${th('ui.rediger_print_584172',{p1:esc(entry.project_name)})}">${th('dashboard.open_print')}</button></article>`).join('') || `<p>${th('dashboard.no_ongoing_prints')}</p>`;
 }
 
 function initDashboard() {
   $('#ongoing-prints').onclick=async event=>{
-    const button=event.target.closest('[data-open-ongoing-print]');
+    const button=event.target.closest('[data-open-dashboard-print]');
     if(!button || button.disabled)return;
     button.disabled=true;$('#dashboard-error').textContent='';
-    try {await PrintEditor.open(Number(button.dataset.openOngoingPrint));}
+    try {await PrintEditor.open(Number(button.dataset.openDashboardPrint));}
     catch(error){$('#dashboard-error').textContent=error.message;}
     finally {button.disabled=false;}
   };
