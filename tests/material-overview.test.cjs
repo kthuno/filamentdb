@@ -258,7 +258,7 @@ test('project spool chooser prioritizes active spools and excludes selected and 
 });
 
 
-test('location sort orders slots numerically, keeps unplaced last and splits grouped cards', () => {
+test('location sort orders slots numerically, keeps unplaced last and groups identical spools at the same location', () => {
   context.records = [
     {id:1,name:'PLA',material:'PLA',remaining:500,weight:1000,location:'AMS 10 · slot 1'},
     {id:2,name:'PLA',material:'PLA',remaining:500,weight:1000,location:''},
@@ -270,9 +270,14 @@ test('location sort orders slots numerically, keeps unplaced last and splits gro
   assert.equal(vm.runInContext("[{id:10,location:'Boks 10'},{id:2,location:'Boks 2'},{id:1,location:'Boks 1'}].sort(compareLocations).map(s=>s.id).join(',')",context),'1,2,10');
   nodes.get('#sort').value = 'location'; nodes.get('#search').value = '';
   vm.runInContext('inventoryState.spools = records; render()',context);
+  vm.runInContext("inventoryState.spools = [...records, {...records[1],id:5,remaining:100}]; render()", context);
   const cards = nodes.get('#cards').innerHTML;
   assert.equal((cards.match(/<article /g)||[]).length,4);
   assert.ok(cards.indexOf('data-edit="4"') < cards.indexOf('data-edit="3"'));
+  assert.match(cards, /grouped-card/);
+  assert.match(cards, /× 2 spoler/);
+  assert.match(cards, /600 g/);
+  assert.ok(cards.indexOf('data-edit="1"') < cards.indexOf('data-edit="5"'));
   nodes.get('#sort').value = '';
 });
 
@@ -1024,4 +1029,47 @@ test('Administration owns language, build plate management and category editing 
   assert.ok(!lessons.includes('id="knowledge-category-form"'));
   assert.ok(html.includes('id="project-build-plate"'));
   assert.ok(html.includes('id="knowledge-edit-category"'));
+});
+
+test('material overview shows subtype totals and separates the same color across subtypes', () => {
+  const overview = vm.runInContext(`
+    (() => {
+      const spools = [
+        {material:'PLA', material_subtype:'Basic', color:'Hvid', remaining:300},
+        {material:'PLA', material_subtype:' basic ', color:'Hvid', remaining:200},
+        {material:'PLA', material_subtype:'<Matte>', color:'Hvid', remaining:100},
+        {material:'PLA', color:'Sort', remaining:50},
+      ];
+      return renderMaterialOverview(summarizeMaterials(spools), spools);
+    })()
+  `, context);
+  assert.match(overview, /650 g/);
+  assert.match(overview, /material-subtype-row[^]*?Basic[^]*?500 g/);
+  assert.match(overview, /&lt;Matte&gt;[^]*?100 g/);
+  assert.match(overview, /Uden undertype[^]*?50 g/);
+  assert.equal((overview.match(/Hvid/g) || []).length, 2);
+  assert.match(overview, /id="subtype-colors-0-0-0" hidden/);
+  const children = {hidden:true};
+  const getElementById = context.document.getElementById;
+  context.document.getElementById = id => {
+    assert.equal(id, 'subtype-colors-0-0-0');
+    return children;
+  };
+  const button = {
+    dataset:{toggleSubtype:JSON.stringify(['pla','basic'])},
+    getAttribute:() => 'subtype-colors-0-0-0',
+    setAttribute(_name,value) { this.expanded=value; },
+  };
+  try {
+    const click = () => nodes.get('#material-overview').onclick({target:{closest:() => button}});
+    click();
+    assert.equal(button.expanded,'true');
+    assert.equal(children.hidden,false);
+    click();
+    assert.equal(button.expanded,'false');
+    assert.equal(children.hidden,true);
+  } finally {
+    context.document.getElementById = getElementById;
+    vm.runInContext('expandedSubtypes.clear()',context);
+  }
 });
