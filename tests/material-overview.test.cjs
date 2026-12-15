@@ -70,25 +70,68 @@ test('identical rolls share one card with summed weight and individual edit butt
   nodes.get('#stock-filter').value = '';
 });
 
-test('in-use filter selects active nonempty rolls before grouping and combines with material', () => {
+test('used-spool filter uses consumption history before grouping and combines with material', () => {
   context.records = [
     {id:1,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,active_slot:'AMS 1'},
     {id:2,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,active_slot:''},
-    {id:3,name:'Empty',material:'PLA Basic',weight:1000,remaining:0,active_slot:'AMS 2'},
+    {id:3,name:'Last grams',material:'PLA Basic',weight:1000,remaining:0,active_slot:''},
     {id:4,name:'PETG',material:'PETG Basic',weight:1000,remaining:500,active_slot:'External'},
+  ];
+  context.usage = [
+    {id:1,filament_id:2,print_id:4,print_status:'completed',grams:10},
+    {id:2,filament_id:3,grams:10},
+    {id:3,filament_id:4,waste_id:1,grams:10},
   ];
   for (const selector of ['#search','#material-filter','#archive-filter','#sort']) nodes.get(selector).value = '';
   nodes.get('#stock-filter').value = 'in-use';
-  vm.runInContext('inventoryState.spools = records; renderInventory()', context);
-  assert.match(nodes.get('#cards').innerHTML, /data-edit="1"/);
-  assert.match(nodes.get('#cards').innerHTML, /data-edit="4"/);
-  assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="[23]"/);
-  nodes.get('#material-filter').value = 'PLA Basic';
-  vm.runInContext('renderInventory()', context);
-  assert.match(nodes.get('#cards').innerHTML, /data-edit="1"/);
-  assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="[234]"/);
-  nodes.get('#material-filter').value = '';
-  nodes.get('#stock-filter').value = '';
+  try {
+    vm.runInContext('inventoryState.spools = records; usageState.entries = usage; renderInventory()', context);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="1"/);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /× 2 spoler/);
+    for (const id of [2,3,4]) assert.match(nodes.get('#cards').innerHTML, new RegExp(`data-edit="${id}"`));
+
+    nodes.get('#material-filter').value = 'PLA Basic';
+    vm.runInContext('renderInventory()', context);
+    assert.match(nodes.get('#cards').innerHTML, /data-edit="2"/);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="4"/);
+
+    vm.runInContext('usageState.entries = []; renderUsage()', context);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit=/);
+  } finally {
+    vm.runInContext('usageState.entries = []', context);
+    nodes.get('#material-filter').value = '';
+    nodes.get('#stock-filter').value = '';
+  }
+});
+
+test('active filters by configured AMS slot occupancy before grouping', () => {
+  context.records = [
+    {id:1,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,location_id:10,location_slot:2},
+    {id:2,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,location_id:11,location_slot:1},
+    {id:3,name:'PETG',material:'PETG Basic',weight:1000,remaining:0,location_id:12,location_slot:1},
+    {id:4,name:'Manual',material:'PLA Basic',weight:1000,remaining:500,active_slot:'External'},
+  ];
+  for (const selector of ['#search','#material-filter','#archive-filter','#sort']) nodes.get(selector).value = '';
+  nodes.get('#stock-filter').value = 'active';
+  const oldLocations = context.inventoryState.locations;
+  try {
+    vm.runInContext(`inventoryState.spools = records; inventoryState.locations = [
+      {id:10,kind:'ams_2_pro'}, {id:11,kind:'box'}, {id:12,kind:'ams_ht'}
+    ]; renderInventory()`, context);
+    assert.match(nodes.get('#cards').innerHTML, /data-edit="1"/);
+    assert.match(nodes.get('#cards').innerHTML, /data-edit="3"/);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="[24]"/);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /× 2 spoler/);
+
+    nodes.get('#material-filter').value = 'PLA Basic';
+    vm.runInContext('renderInventory()', context);
+    assert.match(nodes.get('#cards').innerHTML, /data-edit="1"/);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="3"/);
+  } finally {
+    context.inventoryState.locations = oldLocations;
+    nodes.get('#material-filter').value = '';
+    nodes.get('#stock-filter').value = '';
+  }
 });
 
 test('different colors, types, weights and purchase formats remain separate', () => {
@@ -887,7 +930,7 @@ test('inline QR overview prepares only its selected print content and respects s
   assert.equal(nodes.get('#selected-labels-pages').dataset.printActive,'false');
 });
 
-test('dashboard is the default route while spool and archive links keep their destination', async () => {
+test('dashboard is the default route and inventory links refresh usage', async () => {
   const oldUsage = context.loadUsage;
   const oldLink = context.handleSpoolLink;
   const calls = [];
@@ -896,12 +939,13 @@ test('dashboard is the default route while spool and archive links keep their de
   try {
     for (const [hash, selected] of [['', 'dashboard'], ['#dashboard', 'dashboard'], ['#archive', 'archive'], ['#spool/permanent-token', 'archive'], ['#cards', 'archive'], ['#usage', 'usage']]) {
       context.window.location.hash = hash;
+      calls.length = 0;
       await vm.runInContext('switchView()', context);
+      assert.deepEqual(calls, selected === 'archive' ? ['statistics', 'spool'] : ['statistics']);
       assert.equal(nodes.get('#dashboard-view').hidden, selected !== 'dashboard');
       assert.equal(nodes.get('#archive-view').hidden, selected !== 'archive');
       assert.equal(nodes.get('#usage-view').hidden, selected !== 'usage');
     }
-    assert.deepEqual(calls, ['statistics', 'statistics', 'spool', 'spool', 'spool', 'statistics']);
   } finally {
     context.loadUsage = oldUsage;
     context.handleSpoolLink = oldLink;

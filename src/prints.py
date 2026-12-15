@@ -8,7 +8,7 @@ import binascii
 from datetime import date
 from urllib.parse import urlparse
 
-from .consumption import replace_consumption_lines
+from .consumption import change_remaining, replace_consumption_lines
 
 
 def validate_print_image(value):
@@ -189,11 +189,7 @@ def undo_print(conn, identity):
     for entry in conn.execute(
         "SELECT * FROM consumption WHERE print_id=?", (identity,)
     ).fetchall():
-        updated = conn.execute(
-            "UPDATE filaments SET remaining=remaining+? WHERE id=? AND remaining+?<=weight",
-            (entry["grams"], entry["filament_id"], entry["grams"]),
-        )
-        if updated.rowcount != 1:
+        if not change_remaining(conn, entry["filament_id"], entry["grams"]):
             raise ValueError(
                 "Kan ikke gendanne en af spolerne. Kontrollér dens restvægt og oprindelige vægt."
             )

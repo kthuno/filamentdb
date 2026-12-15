@@ -33,10 +33,13 @@ def apply_estimates(draft, estimates):
     return draft
 
 
-def upload_file(conn, content, filename, created):
+def parse_upload(content, filename):
     if not isinstance(filename, str) or not filename.lower().endswith(".3mf"):
         raise ValueError("Vælg en fil med endelsen .3mf.")
-    draft = extract_3mf(content, filename)
+    return extract_3mf(content, filename)
+
+
+def upload_file(conn, content, draft, created):
     existing = conn.execute(
         "SELECT id,storage_key,plate_estimates FROM archive_files WHERE sha256=?",
         (draft["sha256"],),

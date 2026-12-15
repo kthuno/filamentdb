@@ -18,7 +18,7 @@
 | `prints.py` | Prints, images, and combined project consumption |
 | `consumption.py` | Individual consumption and restoration |
 
-The HTTP layer owns the transaction for inventory changes. Domain functions receive the connection and never commit independently, so inventory, history, and derived AMS slots are saved together.
+The HTTP layer reads request bodies and parses 3MF uploads before taking the database write lock. Domain functions receive the transaction connection and never commit independently, so inventory, history, and derived AMS slots are saved together. SQLite spool IDs are assigned without reuse, and spool edits from the inventory form carry an `If-Match` value to detect changes since the form was opened.
 
 The frontend uses JavaScript ES modules with explicit imports/exports, without TypeScript, a build step, or new package dependencies. HTML loads only `bootstrap.js` with `type="module"`; the browser follows relative imports. Importing feature modules does not start network requests or register UI handlers. `bootstrap.js` starts the app, which connects actions and initializes each feature.
 

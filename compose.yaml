@@ -19,7 +19,7 @@ services:
     ports:
       - "127.0.0.1:49173:49173"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:49173/api/filaments', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:49173/api/system-status', timeout=3)"]
       start_period: 30s
       start_interval: 1s
       interval: 30s
