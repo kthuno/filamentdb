@@ -116,7 +116,7 @@ test('Administration shortcuts scroll to visible cards without changing unfinish
 test('Administration groups visible cards and places language beside version/database',()=>{
   const fs=require('node:fs');
   const html=fs.readFileSync('static/index.html','utf8');
-  const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('<footer>'));
+  const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('</main>'));
   assert.equal((admin.match(/class="admin-panel admin-scope-/g)||[]).length,6);
   assert.ok(admin.includes('class="printer-profile-advanced"'));
 

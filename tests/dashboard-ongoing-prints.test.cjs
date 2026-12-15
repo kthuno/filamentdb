@@ -24,10 +24,10 @@ test('dashboard lists only ongoing prints, groups spool lines and escapes names'
   ui.dashboard.renderOngoingPrints();
   const html=ui.nodes.get('#ongoing-prints').innerHTML;
   assert.equal(ui.nodes.get('#ongoing-prints-count').textContent,'1');
-  assert.equal((html.match(/data-open-ongoing-print=/g)||[]).length,1);
+  assert.equal((html.match(/data-open-dashboard-print=/g)||[]).length,1);
   assert.match(html,/&lt;Test&gt;/);assert.doesNotMatch(html,/<Test>|excluded/);
   assert.match(html,/2 spoler · 20 g/);
-  assert.match(html,/data-open-ongoing-print="4"/);
+  assert.match(html,/data-open-dashboard-print="4"/);
   vm.runInContext('usageState.entries=[]',ui.context);ui.dashboard.renderOngoingPrints();
   assert.equal(ui.nodes.get('#ongoing-prints-count').textContent,'0');
   assert.match(ui.nodes.get('#ongoing-prints').innerHTML,/Ingen igangværende print/);
@@ -35,7 +35,7 @@ test('dashboard lists only ongoing prints, groups spool lines and escapes names'
 test('dashboard opens the selected print and reports editor failures',async()=>{
   const ui=await setup();ui.dashboard.initDashboard();
   const ids=[];ui.context.openPrintEditor=async id=>{ids.push(id);};
-  const button={dataset:{openOngoingPrint:'42'},disabled:false};
+  const button={dataset:{openDashboardPrint:'42'},disabled:false};
   const event={target:{closest:()=>button}};
   await ui.nodes.get('#ongoing-prints').onclick(event);
   assert.deepEqual(ids,[42]);assert.equal(button.disabled,false);

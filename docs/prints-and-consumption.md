@@ -50,6 +50,8 @@ Under **Consumption → Consumption history**, search project names, notes, and 
 
 A matching print always shows all its spools and full consumption. Totals above and below filters show consumption for visible records. **Reset filters** restores all history. History filters do not affect statistics, which have a separate year selector. Sort by **Date**, **Name**, or **Consumption (g)**, ascending or descending; default is date descending. Sorting applies to entire records, including multi-spool prints/waste, without changing totals. Resetting restores date descending.
 
+The daily chart on the Consumption page follows the history filters and shows the last 30 calendar days including today by default. A selected end date anchors that window, and a selected start date can shorten it. The history list retains all matching records. The bars show total consumption, including waste and individual usage. Each point opens a read-only print summary with the image when available, date, status, print time, filament usage, and notes. The line shows the trailing seven-day daily average, including days with no consumption.
+
 ## Consumption statistics
 
 Each spool's consumption dialog shows a bar chart for the current month and previous five months, including zero-consumption months. It includes that spool's prints, individual consumption, and additional waste once per line. Prints use print date, waste uses waste date, and individual consumption uses recording date.

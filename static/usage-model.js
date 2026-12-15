@@ -55,6 +55,39 @@ function summarizeUsage(entries, year = '') {
     materials:byWeight(materials), filaments:byWeight(filaments),
   };
 }
+// Keep zero-consumption days in the window and in the trailing average.
+export function dailyUsageTimeline(groups, {from = '', to = ''} = {}) {
+  const today = new Date();
+  const lastDay = to ? new Date(`${to}T00:00:00Z`)
+    : new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+  const totals = new Map();
+  const prints = new Map();
+  for (const group of groups) {
+    const date = usageDate(group.entry);
+    if (!date) continue;
+    totals.set(date, (totals.get(date) || 0) + group.grams);
+    if (group.project && !group.waste) {
+      if (!prints.has(date)) prints.set(date, []);
+      prints.get(date).push(group);
+    }
+  }
+  if (!totals.size) return [];
+  const dateAt = offset => {
+    const date = new Date(lastDay);
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  };
+  return Array.from({length: 30}, (_, index) => {
+    const offset = index - 29;
+    const date = dateAt(offset);
+    const grams = totals.get(date) || 0;
+    let trailingGrams = 0;
+    for (let day = 0; day < 7; day++) {
+      trailingGrams += totals.get(dateAt(offset - day)) || 0;
+    }
+    return {date, grams, average: trailingGrams / 7, prints: prints.get(date) || []};
+  }).filter(day => !from || day.date >= from);
+}
 function recentMonthlyUsage(entries, now = new Date()) {
   const months = Array.from({length:6}, (_,index) => {
     const date = new Date(now.getFullYear(),now.getMonth()-5+index,1);
