@@ -65,8 +65,50 @@ async function openPrinterSync(data) {
 function swatch(color) {
   return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? `<i class="sync-color" style="background:${color}" aria-hidden="true"></i>${esc(color)}` : th('printer.unavailable');
 }
+function comparisonStatus(row) {
+  if (row.occupied === false) return row.filament_id == null ? 'both_empty' : 'different';
+  if (row.occupied !== true) return 'unverified';
+  if (row.filament_id == null) return 'different';
+  if (row.selectable || (row.inventory_material && row.reported_material &&
+      row.inventory_material !== row.reported_material)) return 'different';
+  if (row.inventory_material && row.reported_material &&
+      /^#[0-9a-f]{6}$/i.test(row.expected_color) &&
+      row.expected_color.toUpperCase() === row.reported_color?.toUpperCase()) return 'match';
+  return 'unverified';
+}
 function renderComparison(rows) {
-  return rows.map((row,index)=>`<label class="printer-sync-row${row.inventory_material && row.reported_material && row.inventory_material !== row.reported_material ? ' has-material-difference' : ''}"><input type="checkbox" data-sync-row="${index}"${row.selectable?'':' disabled'}><span><strong>${esc(row.location_name)} · ${th('printer.slot',{id:row.location_slot})}</strong><span>${esc(row.filament_name || t('printer.sync.no_spool'))}</span><small>${th('printer.sync.inventory')}: ${esc(row.inventory_material || t('printer.unavailable'))} · ${swatch(row.expected_color)}</small><small>${th('printer.sync.reported')}: ${esc(row.reported_material || t('printer.unavailable'))} · ${swatch(row.reported_color)}</small>${row.inventory_material && row.reported_material && row.inventory_material !== row.reported_material ? `<small class="printer-sync-warning">${th('printer.sync.material_warning')}</small>` : ''}${row.occupied === false ? `<small>${th('printer.sync.empty')}</small>` : row.occupied !== true ? `<small>${th('printer.sync.unknown')}</small>` : !row.selectable ? `<small>${th('printer.sync.unchanged')}</small>` : ''}</span></label>`).join('');
+  const labels = {
+    match: 'printer.sync.match',
+    both_empty: 'printer.sync.both_empty',
+    different: 'printer.sync.different',
+    unverified: 'printer.sync.unverified',
+  };
+  const counts = {match:0, both_empty:0, different:0, unverified:0};
+  const cards = rows.map((row,index) => {
+    const status = comparisonStatus(row);
+    counts[status]++;
+    const verified = status === 'match' || status === 'both_empty';
+    const materialDiffers = row.inventory_material && row.reported_material &&
+      row.inventory_material !== row.reported_material;
+    return `<label class="printer-sync-row${verified ? ' is-match' : status === 'different' ? ' has-difference' : ''}">
+      <input type="checkbox" data-sync-row="${index}"${row.selectable ? '' : ' disabled'}>
+      <span>
+        <strong>${esc(row.location_name)} · ${th('printer.slot',{id:row.location_slot})}</strong>
+        <strong class="printer-sync-result">${verified ? '✓ ' : ''}${th(labels[status])}</strong>
+        <span>${esc(row.filament_name || t('printer.sync.no_spool'))}</span>
+        <small>${th('printer.sync.inventory')}: ${esc(row.inventory_material || t('printer.unavailable'))} · ${swatch(row.expected_color)}</small>
+        <small>${th('printer.sync.reported')}: ${esc(row.reported_material || t('printer.unavailable'))} · ${swatch(row.reported_color)}</small>
+        ${materialDiffers ? `<small class="printer-sync-warning">${th('printer.sync.material_warning')}</small>` : ''}
+        ${row.occupied === false && !verified ? `<small>${th('printer.sync.empty')}</small>` : ''}
+      </span>
+    </label>`;
+  }).join('');
+  const matches = counts.match + counts.both_empty;
+  const allMatch = matches > 0 && matches === rows.length;
+  const summary = allMatch
+    ? th('printer.sync.all_match',{count:matches})
+    : th('printer.sync.summary',{matches,different:counts.different,unverified:counts.unverified});
+  return `<p class="printer-sync-summary${allMatch ? ' is-match' : ''}" role="status">${allMatch ? '✓ ' : ''}${summary}</p>${cards}`;
 }
 function setBusy(value) {
   busy = value;

@@ -77,3 +77,17 @@ test('printer switches clear approvals and keep saved mappings separate for each
   await f.nodes.get('#printer-sync-compare').onclick();
   assert.ok(f.storage.has('filamentdb.printer-location-mapping.profile-b'));
 });
+
+test('matching slots show explicit confirmation and incomplete slots stay unverified',async()=>{
+  const f=await fixture();
+  Object.assign(f.row,{inventory_material:'PLA',expected_color:'#a1b2c3',reported_color:'#A1B2C3',selectable:false});
+  await f.nodes.get('#printer-sync-compare').onclick();
+  const preview=f.nodes.get('#printer-sync-preview');
+  assert.match(preview.innerHTML,/1 af 1 slots matcher/);
+  assert.match(preview.innerHTML,/Materialetype og farvekode stemmer/);
+  assert.equal(f.nodes.get('#printer-sync-apply').hidden,true);
+  f.row.reported_color=null;
+  await f.nodes.get('#printer-sync-compare').onclick();
+  assert.match(preview.innerHTML,/Kan ikke verificeres/);
+  assert.doesNotMatch(preview.innerHTML,/slots matcher/);
+});
