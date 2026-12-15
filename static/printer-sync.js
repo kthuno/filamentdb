@@ -1,10 +1,11 @@
 import { $, esc, request } from './core.js';
 import { t, th } from './i18n.js';
 import { load } from './actions.js';
+import { inventoryState } from './inventory-data.js';
 
 const mappingKey = 'filamentdb.printer-location-mapping';
 let profileKey = '';
-function storageKey() { return mappingKey + (profileKey ? '.' + profileKey : ''); }
+function storageKey(profileId = profileKey) { return mappingKey + (profileId ? '.' + profileId : ''); }
 let units = [];
 let places = [];
 let preview = [];
@@ -22,11 +23,18 @@ function invalidatePreview() {
 function readMappings() {
   return [...$('#printer-sync-mappings').querySelectorAll('select')].filter(select => select.value).map(select => ({unit_id:select.dataset.unit,location_id:Number(select.value)}));
 }
-function savedMappings() {
+function savedMappings(profileId) {
   try {
-    const value = JSON.parse(localStorage.getItem(storageKey()) || '[]');
+    const value = JSON.parse(localStorage.getItem(storageKey(profileId)) || '[]');
     return Array.isArray(value) ? value.filter(item => item && typeof item.unit_id === 'string' && Number.isInteger(item.location_id)).slice(0,16) : [];
   } catch { return []; }
+}
+function inventorySpoolForPrinterSlot(profileId, unitId, slotId) {
+  const mapping = savedMappings(profileId ?? '').find(item => item.unit_id === unitId);
+  if (!mapping) return undefined;
+  const locationSlot = Number(slotId) + 1;
+  return inventoryState.spools.find(spool =>
+    !spool.archived && spool.location_id === mapping.location_id && spool.location_slot === locationSlot);
 }
 async function openPrinterSync(data) {
   const panel = $('#printer-sync-panel');
@@ -152,4 +160,4 @@ function initPrinterSync() {
     finally {setBusy(false);}
   };
 }
-export { initPrinterSync, openPrinterSync };
+export { initPrinterSync, inventorySpoolForPrinterSlot, openPrinterSync };

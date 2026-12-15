@@ -39,6 +39,7 @@ __pycache__/
 htmlcov/
 
 # Agent state and local runtime files
+/AGENTS.local.md
 .codex/
 graphify-out/
 .DS_Store

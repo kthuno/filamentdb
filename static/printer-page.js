@@ -1,4 +1,4 @@
-import { initPrinterSync, openPrinterSync } from './printer-sync.js';
+import { initPrinterSync, inventorySpoolForPrinterSlot, openPrinterSync } from './printer-sync.js';
 import { amsGraphic } from './ams-graphics.js';
 import { $, esc, number, formatPrintTime } from './core.js';
 import { t, th, getLanguage, getLocale } from './i18n.js';
@@ -55,23 +55,77 @@ function printerMarkup(data, failed = false) {
   const numericProgress = typeof job.progress_percent === 'number' && Number.isFinite(job.progress_percent);
   const percent = numericProgress ? Math.max(0, Math.min(100, job.progress_percent)) : null;
   const metric = (label, content, icon) => `<div class="printer-metric"><span>${icon ? printerIcon(icon) : ''}${th(label)}</span><strong>${content}</strong></div>`;
-  const jobHtml = `<section class="printer-section"><h3>${th('printer.current_job')}</h3><h2 class="printer-job-name">${esc(job.name || t('printer.no_job'))}</h2><div class="printer-progress-heading"><span>${th('printer.progress')}</span><strong>${value(percent, ' %')}</strong></div>${percent === null ? '' : `<progress max="100" value="${percent}" aria-label="${th('printer.progress')}">${percent}%</progress>`}<div class="printer-metrics">${metric('printer.remaining', job.remaining_minutes == null ? missing() : esc(formatPrintTime(job.remaining_minutes)), 'time')}${metric('printer.layers', `${value(job.current_layer)} / ${value(job.total_layers)}`, 'layers')}</div></section>`;
+  const finish = Date.parse(job.estimated_finish_at);
+  const finishLabel = live && Number.isFinite(finish)
+    ? new Intl.DateTimeFormat(getLocale(), {dateStyle:'short', timeStyle:'short'}).format(finish)
+    : '';
+  const phase = p.printer?.state !== 'finished' && job.phase && job.phase !== 'unknown' ? th(`printer.phase.${job.phase}`) : '';
+  const speed = p.printer?.speed_mode;
+  const nozzle = p.printer?.nozzle || {};
+  const nozzleLabel = [
+    nozzle.side ? th(`printer.nozzle_side.${nozzle.side}`) : '',
+    nozzle.diameter_mm == null ? '' : value(nozzle.diameter_mm, ' mm'),
+    nozzle.material ? th(`printer.nozzle_material.${nozzle.material}`) : '',
+  ].filter(Boolean).join(' · ');
+  const filament = job.active_filament;
+  const activeUnit = p.ams_units?.find(unit => unit.id === filament?.unit_id);
+  const activeSlot = activeUnit?.slots?.find(slot => slot.id === filament.slot_id);
+  const activeSpool = activeSlot
+    ? inventorySpoolForPrinterSlot(p.profile_id, activeUnit.id, activeSlot.id)
+    : undefined;
+  const filamentLabel = filament?.external ? th('printer.external_spool') : activeSlot ? [
+    esc(amsDisplayLabels.get(String(activeUnit.id)) || activeUnit.model || t('printer.ams', {id:activeUnit.id})),
+    th('printer.slot', {id:Number(activeSlot.id) + 1}),
+    esc(activeSpool?.material),
+    activeSpool?.name !== activeSpool?.material ? esc(activeSpool?.name) : '',
+  ].filter(Boolean).join(' · ') : '';
+  const activeColor = activeSlot?.color;
+  const filamentMetric = !filamentLabel ? '' : /^#[0-9a-f]{6}$/i.test(activeColor)
+    ? `<div class="printer-metric printer-active-filament" style="--filament:${activeColor}">
+      <span>${th('printer.active_filament')}</span>
+      <strong>${filamentLabel}</strong>
+      <span class="ams-reel" aria-hidden="true"></span>
+    </div>`
+    : metric('printer.active_filament', filamentLabel);
+  const jobHtml = `<section class="printer-section">
+    <h3>${th('printer.current_job')}</h3>
+    <div class="printer-job-line"><h2 class="printer-job-name">${esc(job.name || t('printer.no_job'))}</h2>${phase ? `<span class="printer-phase">${phase}</span>` : ''}</div>
+    <div class="printer-progress-heading"><span>${th('printer.progress')}</span><strong>${value(percent, ' %')}</strong></div>
+    ${percent === null ? '' : `<progress max="100" value="${percent}" aria-label="${th('printer.progress')}">${percent}%</progress>`}
+    <div class="printer-metrics">
+      ${finishLabel ? `<div class="printer-metric printer-finish"><span>${printerIcon('time')}${th('printer.finish_at')}</span><strong><time datetime="${esc(job.estimated_finish_at)}">${esc(finishLabel)}</time></strong><small>${esc(formatPrintTime(job.remaining_minutes))} · ${th('printer.time_left')}</small></div>` : metric('printer.remaining', job.remaining_minutes == null ? missing() : esc(formatPrintTime(job.remaining_minutes)), 'time')}
+      ${metric('printer.layers', `${value(job.current_layer)} / ${value(job.total_layers)}`, 'layers')}
+      ${filamentMetric}
+      ${nozzleLabel ? metric('printer.nozzle', nozzleLabel, 'nozzle') : ''}
+    </div>
+  </section>`;
   const temps = ['nozzle','bed','chamber'].map(key => {
     const item = temperature[key] || {};
     return metric('printer.' + key, `${value(item.current, '°C')}${item.target == null ? '' : `<small>${th('printer.target')} ${value(item.target, '°C')}</small>`}`, key);
   }).join('');
+  const fans = ['part','auxiliary','chamber','hotend'].map(key => {
+    const percent = p.fans?.[key];
+    return Number.isFinite(percent) && percent >= 0 && percent <= 100
+      ? `<div class="printer-fan"><span>${th(`printer.fan.${key}`)}</span><strong>${value(percent, ' %')}</strong><meter min="0" max="100" value="${percent}" aria-label="${th(`printer.fan.${key}`)}"></meter></div>`
+      : '';
+  }).join('');
+  const cooling = speed || fans ? `<section class="printer-section printer-operation">
+    ${speed ? metric('printer.speed_mode', th(`printer.speed.${speed}`)) : ''}
+    ${fans ? `<div class="printer-fan-panel"><h3>${th('printer.fans')}</h3><div class="printer-fans">${fans}</div></div>` : ''}
+  </section>` : '';
   const units = (p.ams_units || []).map(unit => `<section class="printer-section printer-ams"><div class="printer-unit-heading"><div class="printer-unit-identity">${amsGraphic(unit.slots?.length === 1)}<div><span class="printer-eyebrow">${th('printer.filament_system')}</span><h3>${esc(amsDisplayLabels.get(String(unit.id)) || unit.model || t('printer.ams', {id:unit.id}))}</h3></div></div><div class="printer-unit-readings"><span>${printerIcon('nozzle')}${value(unit.temperature, '°C')}</span><span>${printerIcon('humidity')}${unit.humidity_percent != null ? value(unit.humidity_percent, ' % RH') : `${th('printer.humidity')} ${value(unit.humidity_level)}`}</span></div></div><div class="printer-slots">${(unit.slots || []).map(slot => {
     const color = /^#[0-9a-f]{6}$/i.test(slot.color) ? slot.color : '#a4a8bd';
     const label = slot.occupied === false ? t('printer.empty') : slot.material || t('printer.unknown_slot');
     const id = /^\d+$/.test(String(slot.id)) ? Number(slot.id) + 1 : slot.id;
     const empty = slot.occupied === false;
+    const feeding = live && unit === activeUnit && slot === activeSlot;
     const loaded = slot.occupied === true;
     const remaining = loaded && Number.isFinite(slot.remaining_percent)
       ? Math.max(0, Math.min(100, slot.remaining_percent)) : null;
     const state = empty ? th('printer.empty') : loaded ? th('ui.i_brug_460df7') : th('printer.unknown_slot');
     const description = !empty && slot.description !== slot.material ? slot.description : '';
-    return `<article class="ams-slot printer-slot${empty ? ' ams-slot-vacant' : ''}" style="--filament:${color}">
-      <div class="ams-slot-top"><span>${th('printer.slot', {id:esc(id)})}</span><span class="ams-slot-state${loaded ? '' : ' printer-slot-muted'}">${state}</span></div>
+    return `<article class="ams-slot printer-slot${empty ? ' ams-slot-vacant' : ''}${feeding ? ' is-feeding' : ''}" style="--filament:${color}">
+      <div class="ams-slot-top"><span>${th('printer.slot', {id:esc(id)})}</span><span class="ams-slot-state${loaded ? '' : ' printer-slot-muted'}">${feeding ? th('printer.feeding') : state}</span></div>
       <span class="ams-reel${empty || !loaded ? ' ams-reel-empty' : ''}" aria-hidden="true"></span>
       <strong class="ams-slot-name">${esc(label)}</strong>
       ${description ? `<span class="ams-slot-detail">${esc(description)}</span>` : ''}
@@ -81,7 +135,7 @@ function printerMarkup(data, failed = false) {
   }).join('')}</div></section>`).join('') || `<section class="printer-section"><p>${th('printer.no_ams')}</p></section>`;
   let stamp = t('printer.no_telemetry');
   if (connection.last_updated_at && Number.isFinite(Date.parse(connection.last_updated_at))) stamp = new Date(connection.last_updated_at).toLocaleString(getLocale());
-  const detail = `<article class="printer-card${live ? '' : ' is-stale'}"><header class="printer-card-heading"><div class="printer-device-identity"><span class="printer-device-icon">${printerIcon('printer')}</span><div><span class="printer-eyebrow">${th('printer.live_status')}</span><h2>${esc(title)}</h2>${p.printer?.firmware_version ? `<p>${th('printer.firmware')} ${esc(p.printer.firmware_version)}</p>` : ''}</div></div>${badge}</header>${!live ? `<p class="printer-notice" role="status">${th(failed ? 'printer.fetch_help' : 'printer.cached_help')}</p>` : ''}${jobHtml}<section class="printer-section printer-temperatures">${temps}</section>${units}<footer class="printer-footer">${th('printer.updated')} ${esc(stamp)}<p>${th('printer.estimate_help')}</p></footer></article>`;
+  const detail = `<article class="printer-card${live ? '' : ' is-stale'}"><header class="printer-card-heading"><div class="printer-device-identity"><span class="printer-device-icon">${printerIcon('printer')}</span><div><span class="printer-eyebrow">${th('printer.live_status')}</span><h2>${esc(title)}</h2>${p.printer?.firmware_version ? `<p>${th('printer.firmware')} ${esc(p.printer.firmware_version)}</p>` : ''}</div></div>${badge}</header>${!live ? `<p class="printer-notice" role="status">${th(failed ? 'printer.fetch_help' : 'printer.cached_help')}</p>` : ''}${jobHtml}<section class="printer-section printer-temperatures">${temps}</section>${cooling}${units}<footer class="printer-footer">${th('printer.updated')} ${esc(stamp)}<p>${th('printer.estimate_help')}</p></footer></article>`;
   const summary = `<div class="printer-summary-copy"><strong>${esc(title)}</strong>${badge}${live && p.printer?.state === 'printing' ? `<span>${value(percent, ' %')}</span>` : ''}</div><a href="#printer">${th('printer.open')} <span aria-hidden="true">↗</span></a>`;
   return {detail, summary};
 }
