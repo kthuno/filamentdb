@@ -2,6 +2,8 @@
   "language": "da",
   "locale": "da-DK",
   "messages": {
+    "inventory.no_subtype": "Uden undertype",
+    "inventory.expand_material": "Vis detaljer for {name}",
     "api.subtype_in_use": "Undertypen bruges af spoler og kan ikke slettes.",
     "admin.subtype_empty": "Ingen undertyper endnu.",
     "admin.subtype_delete_confirm": "Slet undertypen {name}?",

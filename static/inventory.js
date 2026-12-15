@@ -32,6 +32,7 @@ function summarizeMaterials(records) {
   return [...groups.values()].sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name, getLocale()));
 }
 const expandedMaterials = new Set();
+const expandedSubtypes = new Set();
 function summarizeMaterialColors(records, material) {
   const colors = new Map();
   for (const spool of records.filter(item => materialKey(item.material) === materialKey(material))) {
@@ -45,26 +46,63 @@ function summarizeMaterialColors(records, material) {
   }
   return [...colors.values()].sort((a,b) => b.remaining-a.remaining || a.name.localeCompare(b.name,getLocale()));
 }
+function materialBranches(records, material) {
+  const subtypes = new Map();
+  for (const spool of records) {
+    if (materialKey(spool.material) !== materialKey(material)) continue;
+    const name = (spool.material_subtype || '').trim().replace(/\s+/g, ' ');
+    const key = materialKey(name);
+    if (!subtypes.has(key)) subtypes.set(key, {name, spools: []});
+    subtypes.get(key).spools.push(spool);
+  }
+  return [...subtypes.values()].sort((a,b) =>
+    Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name, getLocale())
+  );
+}
 function renderMaterialOverview(materials, inventory) {
   if (!materials.length) return `<p class="material-empty">${th("ui.tilfoej_filament_for_at_se_dit_lager_fordelt_paa_18ef36")}</p>`;
   const weight = remaining => `<td class="material-weight">${number(remaining / 1000)} kg <small>${th("ui.g_f7739a", {p1: number(remaining)})}</small></td>`;
+  const cells = group => `${weight(group.remaining)}<td>${group.available}</td><td>${group.total-group.available}</td>`;
+  const branchRows = (material, materialIndex) => {
+    const branches = materialBranches(inventory, material);
+    const showSubtypes = branches.some(branch => branch.name);
+    return branches.map(({name, spools}, branchIndex) => {
+      const colors = summarizeMaterialColors(spools, material);
+      const totals = colors.reduce((sum, color) => {
+        sum.remaining += color.remaining;
+        sum.available += color.available;
+        sum.total += color.total;
+        return sum;
+      }, {remaining:0, available:0, total:0});
+      const label = name || t('inventory.no_subtype');
+      const key = JSON.stringify([materialKey(material), materialKey(name)]);
+      const expanded = expandedSubtypes.has(key);
+      const rowIds = colors.map((_, index) => `subtype-colors-${materialIndex}-${branchIndex}-${index}`);
+      const heading = showSubtypes ? `<tr class="material-subtype-row"><th scope="row"><span class="material-color-name"><button type="button" class="material-toggle" data-toggle-subtype="${esc(key)}" aria-expanded="${expanded}" aria-controls="${rowIds.join(' ')}" aria-label="${th('inventory.expand_material', {name: esc(label)})}">${expanded ? '▾' : '▸'}</button>${esc(label)}</span></th>${cells(totals)}</tr>` : '';
+      return heading + colors.map((color, index) => `<tr${showSubtypes ? ` class="material-subtype-color" id="${rowIds[index]}"${expanded ? '' : ' hidden'}` : ''}><th scope="row"><span class="material-color-name"><span class="material-color-branch" aria-hidden="true">↳</span><span class="material-color-swatch" style="--color:${color.color}" aria-hidden="true"></span>${esc(color.name)} <small>(${color.total} ${tn("ui.spole_8101b6", "ui.spoler_cde0a7", color.total, true)})</small></span></th>${cells(color)}</tr>`).join('');
+    }).join('');
+  };
   return `<table><thead><tr><th scope="col">${th("ui.materiale_type_c9114d")}</th><th scope="col">${th("ui.tilbage_3b8d1a")}</th><th scope="col">${th("ui.ruller_paa_lager_22a60c")}</th><th scope="col">${th("ui.tomme_ruller_4a43a3")}</th></tr></thead>${materials.map((group,index) => {
     const key = materialKey(group.name);
     const expanded = expandedMaterials.has(key);
-    return `<tbody><tr><th scope="row"><span class="material-type-heading"><button type="button" class="material-toggle" data-toggle-material="${esc(group.name)}" aria-expanded="${expanded}" aria-controls="material-colors-${index}" aria-label="${th("ui.vis_farver_for_967721", {p3: esc(group.name)})}">${expanded ? '▾' : '▸'}</button><a href="#cards" data-filter-material="${esc(group.name)}" aria-label="${th("ui.vis_spoler_af_typen_065816", {p6: esc(group.name)})}">${esc(group.name)}</a></span></th>${weight(group.remaining)}<td>${group.available}</td><td>${group.total-group.available}</td></tr></tbody><tbody id="material-colors-${index}"${expanded ? '' : ' hidden'} class="material-color-rows">${summarizeMaterialColors(inventory,group.name).map(color => `<tr><th scope="row"><span class="material-color-name"><span class="material-color-branch" aria-hidden="true">↳</span><span class="material-color-swatch" style="--color:${color.color}" aria-hidden="true"></span>${esc(color.name)} <small>(${color.total} ${tn("ui.spole_8101b6", "ui.spoler_cde0a7", color.total, true)})</small></span></th>${weight(color.remaining)}<td>${color.available}</td><td>${color.total-color.available}</td></tr>`).join('')}</tbody>`;
+    return `<tbody><tr><th scope="row"><span class="material-type-heading"><button type="button" class="material-toggle" data-toggle-material="${esc(group.name)}" aria-expanded="${expanded}" aria-controls="material-colors-${index}" aria-label="${th("inventory.expand_material", {name: esc(group.name)})}">${expanded ? '▾' : '▸'}</button><a href="#cards" data-filter-material="${esc(group.name)}" aria-label="${th("ui.vis_spoler_af_typen_065816", {p6: esc(group.name)})}">${esc(group.name)}</a></span></th>${weight(group.remaining)}<td>${group.available}</td><td>${group.total-group.available}</td></tr></tbody><tbody id="material-colors-${index}"${expanded ? '' : ' hidden'} class="material-color-rows">${branchRows(group.name, index)}</tbody>`;
   }).join('')}</table>`;
 }
-function groupFilaments(records) {
+function groupFilaments(records, byLocation = false) {
   const groups = new Map();
   const fields = ['name', 'manufacturer', 'material', 'material_subtype', 'product_id', 'product_url', 'color', 'color_hex', 'transparency', 'diameter', 'weight', 'purchase_format', 'archived'];
   for (const spool of records) {
-    const key = JSON.stringify(fields.map(field => spool[field] ?? ''));
+    const keyParts = fields.map(field => spool[field] ?? '');
+    if (byLocation) {
+      keyParts.push(spool.location_id ?? spool.location ?? '', spool.location_slot ?? null);
+    }
+    const key = JSON.stringify(keyParts);
     if (!groups.has(key)) groups.set(key, {...spool, remaining: 0, weight: 0, members: []});
     const group = groups.get(key);
     group.members.push(spool);
     group.remaining += spool.remaining;
     group.weight += spool.weight;
-    const locations = [...new Set(group.members.map(item => item.location || t("ui.ingen_placering_96a4dd")))];
+    const locations = [...new Set(group.members.map(item => item.location || ''))];
     group.location = locations.length === 1 ? locations[0] : t("ui.flere_placeringer_66f9b6");
   }
   return [...groups.values()];
@@ -95,7 +133,7 @@ function renderInventory() {
     low: spool => spool.remaining > 0 && spool.remaining / spool.weight < 0.2,
   }[stock];
   let filtered = inventoryState.spools.filter(s => ($('#archive-filter').value === 'all' || ($('#archive-filter').value === 'archived' ? Boolean(s.archived) : !s.archived)) && [s.name,s.product_id,s.manufacturer,s.material,s.color,s.location,s.notes,s.transparency === 'transparent' ? 'transparent' : '',purchaseLabel(s.purchase_format)].join(' ').toLocaleLowerCase('da').includes(query) && (!material || materialKey(s.material) === materialKey(material)) && (!stockMatches || stockMatches(s)));
-  const groups = $('#sort').value === 'location' ? filtered.map(s => ({...s,members:[s]})) : groupFilaments(filtered);
+  const groups = groupFilaments(filtered, $('#sort').value === 'location');
   if ($('#sort').value === 'name') groups.sort((a,b) => a.name.localeCompare(b.name,getLocale())); if ($('#sort').value === 'remaining') groups.sort((a,b) => a.remaining-b.remaining);
   $('#count').textContent = t("ui.kort_6b5c86", {p0: filtered.length, p1: tn("ui.spole_8101b6", "ui.spoler_cde0a7", filtered.length, false), p2: groups.length});
   if ($('#sort').value === 'location') groups.sort(compareLocations);
@@ -168,14 +206,18 @@ function initInventory() {
   $('#cards').onclick = async e => { const label = e.target.closest('[data-spool-label]'); if(label) { if(label.disabled)return; label.disabled=true; try { await openInventoryLabel(Number(label.dataset.spoolLabel)); } catch(error) { notify(error.message); } finally { label.disabled=false; } return; } const more = e.target.closest('[data-more]'); if(more) { addMore(Number(more.dataset.more)); return; } const consume = e.target.closest('[data-consume]'); if (consume) { openConsumption(Number(consume.dataset.consume)); return; } if (e.target.closest('button, a, summary')) return; const target = e.target.closest('[data-edit]'); if(target) { edit(Number(target.dataset.edit)); return; } const card = e.target.closest('[data-expand]'); if(card && !e.target.closest('details')) card.querySelector('details').open = true; };
   $('#cards').onkeydown = event => { if (!['Enter', ' '].includes(event.key) || !event.target.matches('[data-edit], [data-expand]')) return; event.preventDefault(); event.target.click(); };
   $('#material-overview').onclick = event => {
-    const toggle = event.target.closest('[data-toggle-material]');
+    const toggle = event.target.closest('[data-toggle-material], [data-toggle-subtype]');
     if (toggle) {
-      const key = materialKey(toggle.dataset.toggleMaterial);
-      if (expandedMaterials.has(key)) expandedMaterials.delete(key); else expandedMaterials.add(key);
-      const expanded = expandedMaterials.has(key);
+      const subtypeKey = toggle.dataset.toggleSubtype;
+      const key = subtypeKey ?? materialKey(toggle.dataset.toggleMaterial);
+      const openBranches = subtypeKey ? expandedSubtypes : expandedMaterials;
+      const expanded = !openBranches.has(key);
+      if (expanded) openBranches.add(key); else openBranches.delete(key);
       toggle.setAttribute('aria-expanded', String(expanded));
       toggle.textContent = expanded ? '▾' : '▸';
-      document.getElementById(toggle.getAttribute('aria-controls')).hidden = !expanded;
+      for (const id of toggle.getAttribute('aria-controls').split(' ')) {
+        document.getElementById(id).hidden = !expanded;
+      }
       return;
     }
     const link = event.target.closest('[data-filter-material]');

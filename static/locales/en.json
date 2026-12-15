@@ -2,6 +2,8 @@
   "language": "en",
   "locale": "en-GB",
   "messages": {
+    "inventory.no_subtype": "No subtype",
+    "inventory.expand_material": "Show details for {name}",
     "api.subtype_in_use": "The subtype is used by spools and cannot be deleted.",
     "admin.subtype_empty": "No subtypes yet.",
     "admin.subtype_delete_confirm": "Delete subtype {name}?",

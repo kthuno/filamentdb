@@ -623,3 +623,6 @@ dialog:modal{overflow:auto;overscroll-behavior:contain}
 
 .spool-material-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 @media(max-width:600px){.spool-material-fields{grid-template-columns:1fr}}
+
+.material-color-rows .material-subtype-row th{font-weight:600}
+.material-color-rows .material-subtype-color .material-color-name{padding-inline-start:1.25rem}
