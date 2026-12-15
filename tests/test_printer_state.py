@@ -206,6 +206,26 @@ class PrinterStateTest(unittest.TestCase):
         self.send({"ams": {"ams": []}})
         self.assertEqual(self.snapshot()["ams_units"], [])
 
+    def test_ams_relative_humidity_is_separate_validated_and_expires(self):
+        def report(raw):
+            self.send(
+                {"ams": {"ams": [{"id": "0", "humidity": "5", "humidity_raw": raw}]}}
+            )
+            return self.snapshot()["ams_units"][0]
+
+        for raw in ("28", 0, 100):
+            unit = report(raw)
+            self.assertEqual(unit["humidity_percent"], float(raw))
+            self.assertEqual(unit["humidity_level"], 5)
+        for raw in (None, True, -1, 101, "invalid", "NaN"):
+            self.assertIsNone(report(raw)["humidity_percent"])
+        report(28)
+        self.send({"ams": {"ams": [{"id": "0", "temp": 30}]}})
+        self.assertEqual(self.snapshot()["ams_units"][0]["humidity_percent"], 28)
+        self.now += 31
+        self.send({"ams": {"ams": [{"id": "0", "humidity": "5"}]}})
+        self.assertIsNone(self.snapshot()["ams_units"][0]["humidity_percent"])
+
     def test_ams_missing_units_expire_and_cache_is_bounded(self):
         for index in range(100):
             self.send({"ams": {"ams": [{"id": index, "tray": [{"id": 0}]}]}})

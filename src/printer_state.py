@@ -228,6 +228,7 @@ class PrinterState:
             for source, target, maximum in (
                 ("temp", "temperature", 150),
                 ("humidity", "humidity_level", 100),
+                ("humidity_raw", "humidity_percent", 100),
             ):
                 if source in value:
                     self.put(unit, target, number(value[source], maximum))
@@ -317,6 +318,7 @@ class PrinterState:
                     "model": None,
                     "temperature": self.get(unit, "temperature"),
                     "humidity_level": self.get(unit, "humidity_level"),
+                    "humidity_percent": self.get(unit, "humidity_percent"),
                     "slots": slots,
                 }
             )
