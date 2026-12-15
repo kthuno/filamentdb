@@ -297,9 +297,31 @@ class ApiTest(unittest.TestCase):
             "location_id": place["id"],
             "location_slot": 1,
         }
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/api/filaments", "POST", payload)
+        self.assertEqual(
+            json.load(error.exception)["error_key"], "api.pick_catalog_material"
+        )
+        self.request("/api/material-types", "POST", {"name": "PLA Sparkle"})
+        self.request("/api/material-subtypes", "POST", {"name": "Basic"})
+        self.request(
+            "/api/material-subtypes", "PUT", {"name": "Basic", "new_name": "Sparkle"}
+        )
+        payload["material_subtype"] = "Sparkle"
         self.request("/api/filaments", "POST", payload)
         spool = json.load(self.request("/api/filaments"))[0]
         self.assertEqual(spool["active_slot"], "HT test")
+        self.assertEqual(spool["material_subtype"], "Sparkle")
+        self.request(
+            "/api/material-subtypes", "PUT", {"name": "Sparkle", "new_name": "Silk"}
+        )
+        self.assertEqual(
+            json.load(self.request("/api/filaments"))[0]["material_subtype"], "Silk"
+        )
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/api/material-subtypes", "DELETE", {"name": "Silk"})
+        self.assertEqual(error.exception.code, 400)
+        error.exception.close()
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.request("/api/filaments", "POST", dict(payload, location_slot=2))
         self.assertEqual(error.exception.code, 400)
@@ -313,6 +335,9 @@ class ApiTest(unittest.TestCase):
         database.initialize()
         names = json.load(self.request("/api/material-types"))
         self.assertEqual(names.count("PLA Sparkle"), 1)
+        self.assertEqual(json.load(self.request("/api/material-subtypes")), ["Silk"])
+        self.request("/api/material-subtypes", "DELETE", {"name": "Silk"})
+        self.assertEqual(json.load(self.request("/api/material-subtypes")), [])
         self.request(f"/api/locations/{place['id']}", "DELETE")
 
     def test_location_contents_endpoint_moves_and_clears_without_overwriting_stock(
@@ -1996,6 +2021,7 @@ class MigrationTest(unittest.TestCase):
                         "location_slot": None,
                         "id": 1,
                         "name": "Existing PLA",
+                        "material_subtype": "",
                         "purchase_format": "unknown",
                         "product_id": "",
                         "product_url": "",

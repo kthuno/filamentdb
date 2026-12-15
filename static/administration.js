@@ -2,22 +2,70 @@ import { initPrinterAdmin } from './printer-admin.js';
 import { t, th, tn, getLocale } from './i18n.js';
 import { $, esc, request } from './core.js';
 
-let materialTypeRecords=[];
-let materialTypeEditing=null;
-let materialTypeVersion=0;
 let materialsChanged=async()=>{};
-function resetMaterialTypeForm() {
-  materialTypeEditing=null;
-  $('#material-type-name').value='';
-  $('#material-type-save').textContent=t('admin.material_create');
-  $('#material-type-cancel').hidden=true;
+function setupMaterialCatalog(prefix, endpoint, createLabel) {
+  const subtype = prefix === "material-subtype";
+  const element = field => $(`#${prefix}-${field}`);
+  let materialTypeRecords=[];
+  let materialTypeEditing=null;
+  let materialTypeVersion=0;
+  function resetMaterialTypeForm() {
+    materialTypeEditing=null;
+    element('name').value='';
+    element('save').textContent=t(createLabel);
+    element('cancel').hidden=true;
+  }
+  async function loadMaterialTypeAdmin() {
+    const version=++materialTypeVersion;
+    const records=await request(endpoint+'?details=1');
+    if(version!==materialTypeVersion)return;
+    materialTypeRecords=records;
+    element('list').innerHTML=records.map((item,index)=>`<article class="knowledge-category-item"><div class="knowledge-category-tile" title="${th('admin.material_usage',{spools:item.spool_count,projects:item.project_count})}"><span>${esc(item.name)}</span><small${item.spool_count > 0 ? ' class="has-count"' : ''}>${tn('admin.one_spool','admin.many_spools',item.spool_count,true)}</small></div><div class="knowledge-category-actions"><button type="button" data-material-edit="${index}" ${item.in_use && !subtype ? `disabled title="${th(subtype ? 'api.subtype_in_use' : 'admin.material_in_use')}"` : ''}>${th('ui.omdoeb_f917d1')}</button><button type="button" class="danger" data-material-delete="${index}" ${item.in_use ? `disabled title="${th(subtype ? 'api.subtype_in_use' : 'admin.material_in_use')}"` : ''}>${th('ui.slet_b9f4c0')}</button></div></article>`).join('') || `<p>${th(subtype ? 'admin.subtype_empty' : 'admin.material_empty')}</p>`;
+  }
+  element('cancel').onclick=resetMaterialTypeForm;
+  element('form').onsubmit=async event=>{
+    event.preventDefault();
+    const button=element('save');
+    if(button.disabled)return;
+    button.disabled=true;element('error').textContent='';
+    const name=element('name').value;
+    try {
+      await request(endpoint,{method:materialTypeEditing===null?'POST':'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(materialTypeEditing===null?{name}:{name:materialTypeEditing,new_name:name})});
+      resetMaterialTypeForm();
+      await loadMaterialTypeAdmin();
+      await materialsChanged();
+    } catch(error) { element('error').textContent=error.message; }
+    finally { button.disabled=false; }
+  };
+  element('list').onclick=async event=>{
+    const edit=event.target.closest('[data-material-edit]');
+    const remove=event.target.closest('[data-material-delete]');
+    const button=edit || remove;
+    if(!button || button.disabled)return;
+    const item=materialTypeRecords[Number(edit ? edit.dataset.materialEdit : remove.dataset.materialDelete)];
+    if(!item || (item.in_use && (!edit || !subtype)))return;
+    if(edit) {
+      materialTypeEditing=item.name;
+      element('name').value=item.name;
+      element('save').textContent=t('ui.gem_navn_897c73');
+      element('cancel').hidden=false;
+      element('name').focus();
+      return;
+    }
+    if(!confirm(t(subtype ? 'admin.subtype_delete_confirm' : 'admin.material_delete_confirm',{name:item.name})))return;
+    button.disabled=true;element('error').textContent='';
+    try {
+      await request(endpoint,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:item.name})});
+      if(materialTypeEditing===item.name)resetMaterialTypeForm();
+      await loadMaterialTypeAdmin();
+      await materialsChanged();
+    } catch(error) { element('error').textContent=error.message;button.disabled=false; }
+  };
+  return loadMaterialTypeAdmin;
 }
+let loadTypes, loadSubtypes;
 async function loadMaterialTypeAdmin() {
-  const version=++materialTypeVersion;
-  const records=await request('/api/material-types?details=1');
-  if(version!==materialTypeVersion)return;
-  materialTypeRecords=records;
-  $('#material-type-list').innerHTML=records.map((item,index)=>`<article class="knowledge-category-item"><div class="knowledge-category-tile" title="${th('admin.material_usage',{spools:item.spool_count,projects:item.project_count})}"><span>${esc(item.name)}</span><small${item.spool_count > 0 ? ' class="has-count"' : ''}>${tn('admin.one_spool','admin.many_spools',item.spool_count,true)}</small></div><div class="knowledge-category-actions"><button type="button" data-material-edit="${index}" ${item.in_use ? `disabled title="${th('admin.material_in_use')}"` : ''}>${th('ui.omdoeb_f917d1')}</button><button type="button" class="danger" data-material-delete="${index}" ${item.in_use ? `disabled title="${th('admin.material_in_use')}"` : ''}>${th('ui.slet_b9f4c0')}</button></div></article>`).join('') || `<p>${th('admin.material_empty')}</p>`;
+  await Promise.all([loadTypes(), loadSubtypes().catch(error=>{ $("#material-subtype-error").textContent=error.message; })]);
 }
 let databaseBackend=null;
 async function loadVersionInfo() {
@@ -71,45 +119,8 @@ function initAdministration({onMaterialsChanged}) {
   materialsChanged=onMaterialsChanged;
   initPrinterAdmin();
   $('#admin-info-refresh').onclick=loadApplicationInfo;
-  $('#material-type-cancel').onclick=resetMaterialTypeForm;
-  $('#material-type-form').onsubmit=async event=>{
-    event.preventDefault();
-    const button=$('#material-type-save');
-    if(button.disabled)return;
-    button.disabled=true;$('#material-type-error').textContent='';
-    const name=$('#material-type-name').value;
-    try {
-      await request('/api/material-types',{method:materialTypeEditing===null?'POST':'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(materialTypeEditing===null?{name}:{name:materialTypeEditing,new_name:name})});
-      resetMaterialTypeForm();
-      await loadMaterialTypeAdmin();
-      await materialsChanged();
-    } catch(error) { $('#material-type-error').textContent=error.message; }
-    finally { button.disabled=false; }
-  };
-  $('#material-type-list').onclick=async event=>{
-    const edit=event.target.closest('[data-material-edit]');
-    const remove=event.target.closest('[data-material-delete]');
-    const button=edit || remove;
-    if(!button || button.disabled)return;
-    const item=materialTypeRecords[Number(edit ? edit.dataset.materialEdit : remove.dataset.materialDelete)];
-    if(!item || item.in_use)return;
-    if(edit) {
-      materialTypeEditing=item.name;
-      $('#material-type-name').value=item.name;
-      $('#material-type-save').textContent=t('ui.gem_navn_897c73');
-      $('#material-type-cancel').hidden=false;
-      $('#material-type-name').focus();
-      return;
-    }
-    if(!confirm(t('admin.material_delete_confirm',{name:item.name})))return;
-    button.disabled=true;$('#material-type-error').textContent='';
-    try {
-      await request('/api/material-types',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:item.name})});
-      if(materialTypeEditing===item.name)resetMaterialTypeForm();
-      await loadMaterialTypeAdmin();
-      await materialsChanged();
-    } catch(error) { $('#material-type-error').textContent=error.message;button.disabled=false; }
-  };
+  loadTypes=setupMaterialCatalog('material-type','/api/material-types','admin.material_create');
+  loadSubtypes=setupMaterialCatalog('material-subtype','/api/material-subtypes','admin.subtype_create');
 }
 export { initAdministration, loadMaterialTypeAdmin, loadApplicationInfo, loadVersionInfo, loadDatabaseStatus, openAdministrationSection };
 

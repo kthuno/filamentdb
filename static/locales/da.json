@@ -2,6 +2,13 @@
   "language": "da",
   "locale": "da-DK",
   "messages": {
+    "api.subtype_in_use": "Undertypen bruges af spoler og kan ikke slettes.",
+    "admin.subtype_empty": "Ingen undertyper endnu.",
+    "admin.subtype_delete_confirm": "Slet undertypen {name}?",
+    "admin.subtypes": "Undertyper",
+    "admin.subtype_name": "Undertype",
+    "admin.subtype_create": "Opret undertype",
+    "api.pick_catalog_material": "Vælg en materialetype eller undertype fra Administration.",
     "api.3mf_pakken_er_for_stor_eller_indeholder_for_mang_422e6b": "3MF-pakken er for stor eller indeholder for mange filer.",
     "api.ai_forslaget_mangler_titel_eller_observation_8f9749": "AI-forslaget mangler titel eller observation.",
     "api.ai_kunne_ikke_behandle_noten_du_kan_oprette_arti_717f80": "AI kunne ikke behandle noten. Du kan oprette artiklen manuelt.",

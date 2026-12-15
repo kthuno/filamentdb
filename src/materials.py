@@ -11,12 +11,13 @@ def material_key(name):
     return " ".join(name.split()).casefold()
 
 
-def find_material(conn, name):
+def find_material(conn, name, *, subtype=False):
+    table = "material_subtypes" if subtype else "material_types"
     key = material_key(name)
     return next(
         (
             row["name"]
-            for row in conn.execute("SELECT name FROM material_types")
+            for row in conn.execute(f"SELECT name FROM {table}")
             if material_key(row["name"]) == key
         ),
         None,
@@ -44,19 +45,22 @@ def seed_materials(conn):
             remember_material(conn, name)
 
 
-def list_materials(conn):
+def list_materials(conn, *, subtype=False):
     """Return usage without changing stored names or historical records."""
+    table = "material_subtypes" if subtype else "material_types"
+    field = "material_subtype" if subtype else "material"
     materials = {}
-    for row in conn.execute("SELECT name FROM material_types"):
+    for row in conn.execute(f"SELECT name FROM {table}"):
         materials.setdefault(
             material_key(row["name"]),
             {"name": row["name"], "spool_count": 0, "project_count": 0},
         )
-    for row in conn.execute("SELECT material FROM filaments"):
-        key = material_key(row["material"])
+    for row in conn.execute(f"SELECT {field} AS name FROM filaments"):
+        key = material_key(row["name"] or "")
         if key in materials:
             materials[key]["spool_count"] += 1
-    for row in conn.execute("SELECT filament_types FROM projects"):
+    projects = [] if subtype else conn.execute("SELECT filament_types FROM projects")
+    for row in projects:
         for key in {material_key(name) for name in json.loads(row["filament_types"])}:
             if key in materials:
                 materials[key]["project_count"] += 1
@@ -65,34 +69,46 @@ def list_materials(conn):
     return sorted(materials.values(), key=lambda item: material_key(item["name"]))
 
 
-def mutate_material(conn, method, payload):
+def mutate_material(conn, method, payload, *, subtype=False):
     """Use the caller's transaction; never rename values already used by data."""
+    table = "material_subtypes" if subtype else "material_types"
     fields = {"name", "new_name"} if method == "PUT" else {"name"}
     if not isinstance(payload, dict) or set(payload) != fields:
         raise ValueError("Ugyldig materialetype.")
     original = payload["name"]
     if not isinstance(original, str) or not original.strip():
         raise ValueError("Angiv et materialenavn på 1–100 tegn.")
-    existing = find_material(conn, original)
+    existing = find_material(conn, original, subtype=subtype)
     if method != "POST":
         if existing is None:
             raise ValueError("Materialetypen findes ikke længere.")
-        record = next(item for item in list_materials(conn) if item["name"] == existing)
-        if record["in_use"]:
+        record = next(
+            item
+            for item in list_materials(conn, subtype=subtype)
+            if item["name"] == existing
+        )
+        if record["in_use"] and (not subtype or method == "DELETE"):
+            if subtype:
+                raise ValueError("Undertypen bruges af spoler og kan ikke slettes.")
             raise ValueError(
                 "Materialetypen bruges af spoler eller projekter og kan ikke omdøbes eller slettes."
             )
     if method == "DELETE":
-        conn.execute("DELETE FROM material_types WHERE name=?", (existing,))
+        conn.execute(f"DELETE FROM {table} WHERE name=?", (existing,))
         return
     name = payload["new_name"] if method == "PUT" else original
     if not isinstance(name, str) or not name.strip() or len(name) > 100:
         raise ValueError("Angiv et materialenavn på 1–100 tegn.")
     name = " ".join(name.split())
-    duplicate = find_material(conn, name)
+    duplicate = find_material(conn, name, subtype=subtype)
     if duplicate is not None and (method == "POST" or duplicate != existing):
         raise ValueError("Der findes allerede en materialetype med det navn.")
     if method == "POST":
-        conn.execute("INSERT INTO material_types (name) VALUES (?)", (name,))
+        conn.execute(f"INSERT INTO {table} (name) VALUES (?)", (name,))
     else:
-        conn.execute("UPDATE material_types SET name=? WHERE name=?", (name, existing))
+        conn.execute(f"UPDATE {table} SET name=? WHERE name=?", (name, existing))
+        if subtype:
+            conn.execute(
+                "UPDATE filaments SET material_subtype=? WHERE material_subtype=?",
+                (name, existing),
+            )

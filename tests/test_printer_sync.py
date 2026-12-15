@@ -29,7 +29,7 @@ class PrinterSyncTest(unittest.TestCase):
                 "INSERT INTO locations (name,kind) VALUES ('Synthetic AMS','ams_2_pro')"
             ).lastrowid
             self.spool = conn.execute(
-                "INSERT INTO filaments (name,manufacturer,material,color_hex,color,weight,remaining,label_token,location_id,location_slot) VALUES ('Synthetic spool','Test','PLA','#000000','Black',1000,800,'synthetic-permanent-token',?,1)",
+                "INSERT INTO filaments (name,manufacturer,material,material_subtype,color_hex,color,weight,remaining,label_token,location_id,location_slot) VALUES ('Synthetic spool','Test','PLA','Basic','#000000','Black',1000,800,'synthetic-permanent-token',?,1)",
                 (self.place,),
             ).lastrowid
         self.snapshot = {
@@ -73,6 +73,7 @@ class PrinterSyncTest(unittest.TestCase):
         self.assertEqual(len(rows), 4)
         self.assertEqual(self.row(), before)
         self.assertTrue(rows[0]["selectable"])
+        self.assertEqual(rows[0]["inventory_material"], "PLA")
         self.apply([rows[0]])
         after = self.row()
         self.assertEqual(after.pop("color_hex"), "#FFFFFF")
