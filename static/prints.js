@@ -1,11 +1,11 @@
-import { t, th } from './i18n.js';
+import { t, th, getLocale } from './i18n.js';
 import { load, loadProjects, loadUsage, offerCompletedProjectDeletion } from './actions.js';
-import { $, esc, notify, number, productLink, request } from './core.js';
+import { $, esc, formatPrintTime, notify, number, productLink, request, spoolIllustration } from './core.js';
 import { inventoryState } from './inventory-data.js';
 import { stockInputMax } from './usage-model.js';
 // Print and waste share one draft owner. Other features use PrintEditor.
 const printDraft = {items: [], wasteId: null, wasteMode: false, projectId: null, printId: null,
-  originalItems: [], image: '', imageVersion: 0, imageLoading: false};
+  originalItems: [], pickerItem: null, image: '', imageVersion: 0, imageLoading: false};
 function printDurationInput() {
   const hours = $('#print-hours').value, minutes = $('#print-minutes').value;
   return hours === '' && minutes === '' ? null : Number(hours || 0)*60+Number(minutes || 0);
@@ -14,20 +14,58 @@ function printDurationInput() {
 function printCandidates(records, items, query) {
   return records.filter(s => s.remaining > 0 && !items.some(item => item.filament_id === s.id) && [s.id,s.name,s.material,s.color,s.active_slot,s.product_id].join(' ').toLocaleLowerCase('da').includes(query.toLocaleLowerCase('da'))).sort((a,b) => Number(Boolean(b.active_slot))-Number(Boolean(a.active_slot)) || b.id-a.id);
 }
-function renderPrintCandidates() {
-  const candidates = printCandidates(inventoryState.spools.map(s => ({...s, remaining:printAvailable(s)})), printDraft.items, $('#print-search').value);
-  $('#print-spool').innerHTML = candidates.map(s => `<option value="${s.id}">${th("ui.g_cf85c0", {p1: esc(s.active_slot ? s.active_slot + ' · ' : ''), p2: esc(s.name), p3: esc(s.material), p4: esc(s.color || ''), p5: number(s.remaining)})}</option>`).join('') || `<option value="">${th("ui.ingen_spoler_matcher_8d4dc9")}</option>`;
-  $('#print-add').disabled = !candidates.length;
+function printSpoolDetails(spool) {
+  return [`#${spool.id}`, spool.material, spool.color,
+    spool.transparency === 'transparent' ? t('ui.transparent_aac7e8') : '',
+    spool.active_slot].filter(Boolean).join(' · ');
 }
+
+function renderPrintCandidates() {
+  const candidates = printCandidates(inventoryState.spools.map(spool => ({
+    ...spool, remaining:printAvailable(spool),
+  })), printDraft.items, $('#print-search').value);
+  $('#print-spool').innerHTML = candidates.map(spool => `
+    <button class="print-spool-option" type="button" data-pick-print-spool="${spool.id}">
+      ${spoolIllustration(spool)}
+      <span class="print-spool-copy"><strong>${esc(spool.name)}</strong><small>${esc(printSpoolDetails(spool))}</small></span>
+      <span class="print-spool-stock">${th('print_editor.available', {grams:number(spool.remaining)})}</span>
+    </button>`).join('') || `<p>${th('ui.ingen_spoler_matcher_8d4dc9')}</p>`;
+}
+
+function openPrintSpoolPicker(identity = null) {
+  printDraft.pickerItem = identity;
+  $('#print-search').value = '';
+  $('#print-picker-title').textContent = t(identity === null ? 'ui.tilfoej_spole_7dfa45' : 'print_editor.replace_spool');
+  $('#print-spool-picker').hidden = false;
+  renderPrintCandidates();
+  $('#print-search').focus();
+}
+
+function closePrintSpoolPicker() {
+  $('#print-spool-picker').hidden = true;
+  printDraft.pickerItem = null;
+}
+
 function updatePrintTotal() { $('#print-total').textContent = t("ui.samlet_forbrug_g_6ff78f", {p0: number(printDraft.items.reduce((sum,item) => sum + (Number(item.grams) || 0),0))}); }
+
 function renderPrintItems() {
   $('#print-items').innerHTML = printDraft.items.map(item => {
     const spool = inventoryState.spools.find(spool => spool.id === item.filament_id);
-    const title = spool ? spool.name : item.label || t("ui.vaelg_spole_til_projektet_fc4bf0");
-    const candidates = inventoryState.spools.filter(candidate => candidate.id === item.filament_id || (printAvailable(candidate) > 0 && !printDraft.items.some(line => line.filament_id === candidate.id)));
-    return `<div class="print-item"><div class="print-item-heading"><strong>${esc(title)}</strong><small>${spool ? th("ui.g_til_raadighed_1f1791", {p0: esc(spool.material), p1: esc(spool.color || ''), p2: number(printAvailable(spool))}) : th("ui.estimat_fra_projektet_vaelg_en_konkret_spole_d7cbf3")}</small></div><label class="print-item-spool">${th("ui.spole_dd0993")}<select required data-print-spool="${item.filament_id}" aria-label="${th("ui.vaelg_spole_for_d9a6c5", {p3: esc(title)})}">${!spool ? `<option value="" selected>${th("ui.vaelg_spole_a10fcd")}</option>` : ''}${candidates.map(candidate => `<option value="${candidate.id}" ${candidate.id === item.filament_id ? 'selected' : ''}>${th("ui.g_ef32f5", {p2: candidate.id, p3: esc(candidate.name), p4: esc(candidate.material), p5: esc(candidate.color || ''), p6: number(printAvailable(candidate))})}</option>`).join('')}</select></label><label class="print-item-grams">${th("ui.forbrug_g_da84fc")}<input type="number" required min="0.01" step="0.01" ${spool ? `max="${stockInputMax(printAvailable(spool))}"` : ''} value="${esc(item.grams)}" data-print-grams="${item.filament_id}"></label><button type="button" class="print-item-remove" data-print-remove="${item.filament_id}" aria-label="${th("ui.fjern_5f29cc", {p10: esc(title)})}">×</button></div>`;
+    const title = spool ? spool.name : item.label || t('ui.vaelg_spole_til_projektet_fc4bf0');
+    return `<div class="print-item">
+      <div class="print-item-heading">
+        ${spoolIllustration(spool)}
+        <span class="print-spool-copy"><strong>${esc(title)}</strong>
+          <small>${spool ? esc(printSpoolDetails(spool)) : th('ui.estimat_fra_projektet_vaelg_en_konkret_spole_d7cbf3')}</small>
+          ${spool ? `<small class="print-spool-stock">${th('print_editor.available', {grams:number(printAvailable(spool))})}</small>` : ''}
+        </span>
+      </div>
+      <label class="print-item-grams">${th('ui.forbrug_g_da84fc')}<input type="number" required min="0.01" step="0.01" ${spool ? `max="${stockInputMax(printAvailable(spool))}"` : ''} value="${esc(item.grams)}" data-print-grams="${item.filament_id}"></label>
+      <button type="button" data-replace-print-spool="${item.filament_id}" aria-controls="print-spool-picker" aria-label="${th('ui.vaelg_spole_for_d9a6c5', {p3:esc(title)})}">${th(spool ? 'print_editor.replace_spool' : 'ui.vaelg_spole_a10fcd')}</button>
+      <button type="button" class="print-item-remove" data-print-remove="${item.filament_id}" aria-label="${th('ui.fjern_5f29cc', {p10:esc(title)})}">×</button>
+    </div>`;
   }).join('');
-  updatePrintTotal(); renderPrintCandidates();
+  updatePrintTotal();
 }
 
 function printAvailable(spool) { return spool.remaining + (printDraft.originalItems.find(item => item.filament_id === spool.id)?.grams || 0); }
@@ -85,6 +123,7 @@ function renderWasteFields(failed) {
   $('#print-spool-fields').disabled = failed;
   $('#waste-failed-print').hidden = !failed;
   $('#waste-reason-field').hidden = !printDraft.wasteMode || failed;
+  $('#print-notes-section').hidden = failed;
   for (const selector of ['#print-date', '#print-note']) {
     $(selector + '-field').hidden = failed;
     $(selector).disabled = failed;
@@ -93,9 +132,13 @@ function renderWasteFields(failed) {
 
 function setWasteMode(enabled) {
   $('#print-knowledge-panel').hidden = true;
+  $('#print-editor-summary').hidden = true;
+  $('#print-files-section').hidden = enabled;
+  $('#print-data-heading').textContent = t(enabled ? 'print_editor.waste_details' : 'print_editor.details');
   ++archiveImageVersion;
   $('#print-archive-images').hidden = true;
   $('#print-archive-gallery').innerHTML = '';
+  closePrintSpoolPicker();
   printDraft.wasteMode = enabled; printDraft.projectId = null; $('#planned-print-hints').hidden = true;
   for (const selector of ['#print-name-field','#print-status-field','#print-link-field','#print-image-field','#print-duration-field','#print-archive-field']) $(selector).hidden = enabled;
   $('#print-name').required = !enabled;
@@ -111,7 +154,7 @@ async function openWasteEditor(id = null) {
   clearPrintImage(); $('#print-form').reset(); $('#print-error').textContent = '';
   printDraft.originalItems = waste ? waste.items.map(item => ({...item})) : [];
   printDraft.items = printDraft.originalItems.map(item => ({...item}));
-  $('#print-dialog h2').textContent = waste ? t("ui.rediger_spild_89ed48") : t("ui.registrer_spild_4b89dc");
+  $('#print-dialog-title').textContent = waste ? t("ui.rediger_spild_89ed48") : t("ui.registrer_spild_4b89dc");
   $('#print-repeat').hidden = true;
   const now = new Date();
   $('#print-date').value = waste ? waste.waste_date : `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
@@ -121,6 +164,17 @@ async function openWasteEditor(id = null) {
   $('#waste-project').value = waste?.project_id == null ? '' : String(waste.project_id);
   renderWasteProject(); renderPrintItems(); if (!$('#print-dialog').open) $('#print-dialog').showModal(); $('#waste-reason').focus();
 }
+function renderSavedPrintSummary(printing) {
+  $('#print-editor-summary').hidden = false;
+  $('#print-editor-name').textContent = printing.name;
+  const date = new Intl.DateTimeFormat(getLocale(), {dateStyle:'medium', timeZone:'UTC'})
+    .format(new Date(`${printing.print_date}T00:00:00Z`));
+  $('#print-editor-meta').textContent = [date, printing.duration_minutes == null ? '' : formatPrintTime(printing.duration_minutes)].filter(Boolean).join(' · ');
+  const cover = $('#print-editor-cover');
+  cover.hidden = !(printing.archive_file_id != null || printing.image);
+  if (!cover.hidden) cover.src = `/api/prints/${printDraft.printId}/image`;
+}
+
 async function openPrintEditor(id = null, repeat = false) {
   await load();
   const printing = id === null ? null : await request(`/api/prints/${id}`);
@@ -132,8 +186,9 @@ async function openPrintEditor(id = null, repeat = false) {
   const archiveFiles = await request('/api/files');
   $('#print-archive-file').innerHTML = `<option value="">${th("ui.ingen_tilknyttet_fil_55c808")}</option>` + archiveFiles.map(file => `<option value="${file.id}">${esc(file.name)} · ${esc(file.filename)}</option>`).join('');
   $('#print-archive-file').value = printing?.archive_file_id == null ? '' : String(printing.archive_file_id);
-  $('#print-dialog h2').textContent = repeat ? t("ui.print_igen_2214cd") : printing ? t("ui.rediger_print_33f8b7") : t("ui.registrer_print_3f1950");
+  $('#print-dialog-title').textContent = repeat ? t("ui.print_igen_2214cd") : printing ? t("ui.rediger_print_33f8b7") : t("ui.registrer_print_3f1950");
   $('#print-repeat').hidden = printDraft.printId === null;
+  if (printing && !repeat) renderSavedPrintSummary(printing);
   $('#print-knowledge-panel').hidden = !printing || repeat || !['completed','failed'].includes(printing.status);
   $('#print-knowledge-generate').dataset.printId = printDraft.printId || '';
   $('#print-knowledge-generate').dataset.note = printing?.note || '';
@@ -184,6 +239,7 @@ async function renderPrintArchiveImages() {
 }
 
 function initPrints() {
+  $('#print-editor-cover').onerror = event => { event.currentTarget.hidden = true; };
   $('#print-archive-file').onchange = renderPrintArchiveImages;
   $('#print-image').onchange = event => selectPrintImage(event.target.files[0]);
   $('#print-image-remove').onclick = clearPrintImage;
@@ -213,18 +269,53 @@ function initPrints() {
   };
   $('#waste-project').onchange = renderWasteProject;
   $('#print-search').oninput = renderPrintCandidates;
-  $('#print-add').onclick = () => { const id = Number($('#print-spool').value); if (!inventoryState.spools.some(s => s.id === id) || printDraft.items.some(item => item.filament_id === id)) return; const pending = printDraft.items.find(item => item.filament_id < 0); if (pending) pending.filament_id = id; else printDraft.items.push({filament_id:id,grams:''}); renderPrintItems(); };
-  $('#print-items').oninput = event => { const id = Number(event.target.dataset.printGrams); const item = printDraft.items.find(item => item.filament_id === id); if(item) { item.grams = event.target.value; updatePrintTotal(); } };
-  $('#print-items').onchange = event => {
-    const id = Number(event.target.dataset.printSpool);
-    if (!id) return;
-    const replacement = Number(event.target.value);
-    const item = printDraft.items.find(line => line.filament_id === id);
-    if (!item || !inventoryState.spools.some(spool => spool.id === replacement) || printDraft.items.some(line => line.filament_id === replacement)) return;
-    item.filament_id = replacement;
-    renderPrintItems();
+  $('#print-add').onclick = () => openPrintSpoolPicker();
+  function cancelPrintSpoolPicker() {
+    const trigger = printDraft.pickerItem === null ? $('#print-add') : $(`[data-replace-print-spool="${printDraft.pickerItem}"]`);
+    closePrintSpoolPicker();
+    trigger?.focus();
+  }
+  $('#print-picker-cancel').onclick = cancelPrintSpoolPicker;
+  $('#print-spool-picker').onkeydown = event => {
+    if (event.key === 'Enter' && event.target === $('#print-search')) event.preventDefault();
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelPrintSpoolPicker();
   };
-  $('#print-items').onclick = event => { const button = event.target.closest('[data-print-remove]'); if(button) { printDraft.items = printDraft.items.filter(item => item.filament_id !== Number(button.dataset.printRemove)); renderPrintItems(); } };
+  $('#print-spool').onclick = event => {
+    const option = event.target.closest('[data-pick-print-spool]');
+    if (!option) return;
+    const id = Number(option.dataset.pickPrintSpool);
+    const spool = inventoryState.spools.find(spool => spool.id === id);
+    if (!spool || printAvailable(spool) <= 0 || printDraft.items.some(item => item.filament_id === id)) return;
+    const item = printDraft.pickerItem === null
+      ? printDraft.items.find(item => item.filament_id < 0)
+      : printDraft.items.find(item => item.filament_id === printDraft.pickerItem);
+    if (item) item.filament_id = id;
+    else if (printDraft.pickerItem === null) printDraft.items.push({filament_id:id,grams:''});
+    closePrintSpoolPicker();
+    renderPrintItems();
+    $(`[data-print-grams="${id}"]`)?.focus();
+  };
+  $('#print-items').oninput = event => {
+    const id = Number(event.target.dataset.printGrams);
+    const item = printDraft.items.find(item => item.filament_id === id);
+    if (item) { item.grams = event.target.value; updatePrintTotal(); }
+  };
+  $('#print-items').onclick = event => {
+    const replace = event.target.closest('[data-replace-print-spool]');
+    if (replace) {
+      openPrintSpoolPicker(Number(replace.dataset.replacePrintSpool));
+      return;
+    }
+    const remove = event.target.closest('[data-print-remove]');
+    if (!remove) return;
+    printDraft.items = printDraft.items.filter(item => item.filament_id !== Number(remove.dataset.printRemove));
+    closePrintSpoolPicker();
+    renderPrintItems();
+    $('#print-add').focus();
+  };
   $('#print-close').onclick = $('#print-cancel').onclick = () => $('#print-dialog').close();
   $('#print-form').onsubmit = async event => {
     event.preventDefault(); $('#print-error').textContent = '';

@@ -52,7 +52,8 @@ test('starting a project prepares a new print without choosing spools or posting
   assert.match(node('#planned-print-hints').innerHTML,/103,04/);
   await node('#print-form').onsubmit({preventDefault(){}});
   assert.equal(vm.runInContext('projectCalls.length',context),0);
-  node('#print-items').onchange({target:{dataset:{printSpool:'-1'},value:'8'}});
+  node('#print-items').onclick({target:{closest:selector => selector === '[data-replace-print-spool]' ? {dataset:{replacePrintSpool:'-1'}} : null}});
+  node('#print-spool').onclick({target:{closest:() => ({dataset:{pickPrintSpool:'8'}})}});
   assert.equal(vm.runInContext('printDraft.items[0].grams',context),103.04);
   await node('#print-form').onsubmit({preventDefault(){}});
   const call=JSON.parse(vm.runInContext('JSON.stringify(projectCalls[0])',context));

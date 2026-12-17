@@ -18,4 +18,10 @@ function formatPrintTime(minutes) {
   return minutes == null ? t("ui.ikke_angivet_898bb9") : t("ui.t_min_221798", {p0: number(Math.floor(minutes/60),0), p1: number(Math.round(minutes%60),0)});
 }
 
+export function spoolIllustration(spool) {
+  const color = /^#[0-9a-f]{6}$/i.test(spool?.color_hex) ? spool.color_hex : '#a9aabd';
+  const transparent = spool?.transparency === 'transparent';
+  return `<span class="usage-spool-icon${transparent ? ' is-transparent' : ''}" style="--spool-color:${color}" aria-hidden="true"><span></span></span>`;
+}
+
 export { $, compareLocationNames, compareLocations, esc, formatPrintTime, notify, number, productLink, purchaseLabel, request };

@@ -1,7 +1,7 @@
 import { amsGraphic } from './ams-graphics.js';
 import { t, th, getLocale } from './i18n.js';
 import { edit, load } from './actions.js';
-import { $, compareLocationNames, esc, notify, number, request } from './core.js';
+import { $, compareLocationNames, esc, notify, number, request, spoolIllustration } from './core.js';
 import { inventoryState } from './inventory-data.js';
 // Location views, free capacity and spool placement fields.
 const locationKind = kind => ({shelf:t("locations.shelf"),box:t("ui.boks_toerboks_226350"),ams_ht:t("ui.ams_ht_6f1d4d"),ams_2_pro:t("ui.ams_2_pro_b67f43")}[kind]);
@@ -36,7 +36,7 @@ function renderAmsLocation(place) {
   const count = place.kind === 'ams_2_pro' ? 4 : 1;
   const occupants = Array.from({length:count}, (_,index) => inventoryState.spools.find(spool => spool.location_id === place.id && spool.location_slot === index+1));
   const occupied = occupants.filter(Boolean).length;
-  return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device${occupied ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title">${amsGraphic(count === 1)}<div><span class="ams-model">${esc(locationKind(place.kind))}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${th("ui.pladser_optaget_aef793", {p6: occupied, p7: count})}</span></div><div class="ams-slots${count === 1 ? ' ams-single' : ''}">${occupants.map((spool,index) => {
+  return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device ${count === 4 ? 'ams-pro-device' : 'ams-ht-device'}${occupied ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title">${amsGraphic(count === 1)}<div><span class="ams-model">${esc(locationKind(place.kind))}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${th("ui.pladser_optaget_aef793", {p6: occupied, p7: count})}</span></div><div class="ams-slots${count === 1 ? ' ams-single' : ''}">${occupants.map((spool,index) => {
     const color = spool && /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
     const percent = spool ? Math.max(0,Math.min(100,spool.remaining/spool.weight*100 || 0)) : 0;
     const content = `<span class="ams-slot-top"><span>${th("ui.slot_15ba7f", {p0: index+1})}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.i_brug_460df7") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-reel${spool ? '' : ' ams-reel-empty'}${spool?.transparency === 'transparent' ? ' ams-reel-transparent' : ''}" aria-hidden="true"></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.plads_til_en_spole_01a297")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.klar_til_naeste_filament_33bec4")}</span>${spool ? `<span class="ams-slot-weight">${number(spool.remaining)} <small>${th("ui.g_d5ad14", {p1: number(spool.weight)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span><span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span>` : `<span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span>`}`;
@@ -55,17 +55,15 @@ function renderShelfLocation(place) {
   const spools = inventoryState.spools.filter(spool => !spool.archived &&
     (spool.location_id === place.id || (spool.location_id == null &&
       spool.location?.trim().toLowerCase() === place.name.toLowerCase())));
-  const rolls = spools.map(spool => {
-    const color = /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
-    return `<button type="button" class="shelf-spool" data-open-spool="${spool.id}" style="--filament:${color}">
-      <span class="shelf-roll${spool.transparency === 'transparent' ? ' shelf-roll-transparent' : ''}" aria-hidden="true"></span>
+  const rolls = spools.map(spool => `
+    <button type="button" class="shelf-spool" data-open-spool="${spool.id}" title="${esc(spool.name)}">
+      ${spoolIllustration(spool)}
       <span class="shelf-spool-name">${esc(spool.name)}</span>
-    </button>`;
-  }).join('');
+    </button>`).join('');
   return `<article id="location-${place.id}" class="location-record ams-device shelf-device" tabindex="-1">
     <header class="ams-device-header"><div><span class="ams-model">${th('locations.shelf')}</span><h3>${esc(place.name)}</h3></div>
       <span class="ams-capacity">${th('ui.spoler_9cc3c1', {p0:spools.length})}</span></header>
-    <div class="shelf-display">${rolls || `<p>${th('locations.shelf_empty')}</p>`}</div>
+    <div class="shelf-display">${rolls || `<p class="shelf-empty">${th('locations.shelf_empty')}</p>`}</div>
     <div class="location-actions ams-device-actions"><button data-edit-location="${place.id}">${th('ui.rediger_placering_0e2bb7')}</button><button class="danger" data-delete-location="${place.id}">${th('ui.slet_b9f4c0')}</button></div>
   </article>`;
 }
@@ -94,22 +92,30 @@ function resetLocationForm() {
 let contentBusy = false;
 let contentLocationId = null;
 let expectedContentId = null;
+let selectedContentId = null;
 let contentOpenVersion = 0;
 function contentOccupant() {
   return inventoryState.spools.find(spool => spool.location_id === contentLocationId && spool.location_slot === Number($('#location-content-slot').value));
 }
-function updateContentDescription() {
-  const current=contentOccupant();
-  const selectedId=$('#location-content-spool').value ? Number($('#location-content-spool').value) : null;
-  const selected=inventoryState.spools.find(spool=>spool.id===selectedId);
-  $('#location-content-current').textContent=current ? t("ui.nuvaerende_spole_g_609918", {p0: current.name, p1: current.material, p2: number(current.remaining)}) : t("ui.pladsen_er_ledig_37e725");
-  const changes=[];
-  if(current && current.id!==selectedId) changes.push(t("ui.den_nuvaerende_spole_flyttes_til_lager_ad7479"));
-  if(selected && selected.id!==expectedContentId) changes.push(t("ui.den_valgte_spole_flyttes_fra_til_denne_plads_4d7fa2", {p0: selected.location || 'lager'}));
-  $('#location-content-change').textContent=changes.join(' ');
-  $('#location-content-save').disabled=contentBusy || selectedId===expectedContentId;
+function locationSpoolCopy(spool) {
+  const details = [`#${spool.id}`, spool.material, spool.color,
+    spool.transparency === 'transparent' ? t('ui.transparent_aac7e8') : '',
+    spool.location || t('ui.lager_378168')].filter(Boolean).join(' · ');
+  return `<span class="location-spool-copy"><strong>${esc(spool.name)}</strong><small>${esc(details)}</small>
+    <small>${number(spool.remaining)} ${th('ui.g_tilbage_3dfac7')}</small></span>`;
 }
-function renderContentOptions(selected = $('#location-content-spool').value) {
+
+function updateContentDescription() {
+  const current = contentOccupant();
+  const selected = inventoryState.spools.find(spool => spool.id === selectedContentId);
+  const changes = [];
+  if (current && current.id !== selectedContentId) changes.push(t('ui.den_nuvaerende_spole_flyttes_til_lager_ad7479'));
+  if (selected && selected.id !== expectedContentId) changes.push(t('ui.den_valgte_spole_flyttes_fra_til_denne_plads_4d7fa2', {p0:selected.location || t('ui.lager_378168')}));
+  $('#location-content-change').textContent = changes.join(' ');
+  $('#location-content-save').disabled = contentBusy || selectedContentId === expectedContentId;
+}
+
+function renderContentOptions() {
   const query = $('#location-content-search').value.trim().toLocaleLowerCase(getLocale());
   const terms = query ? query.split(/\s+/) : [];
   const matches = inventoryState.spools.filter(spool => {
@@ -118,22 +124,33 @@ function renderContentOptions(selected = $('#location-content-spool').value) {
       spool.color, spool.location || t('ui.lager_378168')].join(' ').toLocaleLowerCase(getLocale());
     return terms.every(term => searchable.includes(term));
   });
-  const retained = inventoryState.spools.find(spool => !spool.archived && String(spool.id) === selected);
+  const retained = inventoryState.spools.find(spool => !spool.archived && spool.id === selectedContentId);
   const records = [...matches];
   if (retained && !records.includes(retained)) records.push(retained);
   records.sort((a,b) => a.name.localeCompare(b.name, getLocale(), {numeric:false}) || a.id-b.id);
   $('#location-content-results').textContent = query
     ? (matches.length ? t('ui.spoler_9cc3c1', {p0:matches.length}) : t('locations.no_search_matches'))
     : '';
-  $('#location-content-spool').innerHTML=`<option value="">${th("ui.ingen_spole_ryd_pladsen_455570")}</option>`+records.map(spool=>`<option value="${spool.id}">${th("ui.g_400a06", {p2: esc(spool.name), p3: esc(spool.material), p4: esc(spool.color || t("ui.ingen_farve_609297")), p5: number(spool.remaining), p6: esc(spool.location || t("ui.lager_378168"))})}</option>`).join('');
-  $('#location-content-spool').value=selected;
+  $('#location-content-spool').innerHTML = records.map(spool => `
+    <label class="location-spool-choice">
+      <input type="radio" name="location-content-choice" value="${spool.id}" ${spool.id === selectedContentId ? 'checked' : ''}>
+      ${spoolIllustration(spool)}${locationSpoolCopy(spool)}
+    </label>`).join('');
+  $('#location-content-clear').checked = selectedContentId === null;
   updateContentDescription();
 }
+
 function selectContentSlot() {
-  $('#location-content-search').value='';
-  expectedContentId=contentOccupant()?.id ?? null;
-  renderContentOptions(expectedContentId == null ? '' : String(expectedContentId));
+  $('#location-content-search').value = '';
+  const current = contentOccupant();
+  expectedContentId = current?.id ?? null;
+  selectedContentId = expectedContentId;
+  $('#location-content-current').innerHTML = current
+    ? `${spoolIllustration(current)}${locationSpoolCopy(current)}`
+    : `<p>${th('ui.pladsen_er_ledig_37e725')}</p>`;
+  renderContentOptions();
 }
+
 async function openLocationContents(identity, slot=null) {
   const version=++contentOpenVersion;
   await load();
@@ -156,7 +173,7 @@ async function openLocationContents(identity, slot=null) {
 
 function setContentBusy(busy) {
   contentBusy=busy;
-  for(const selector of ['#location-content-slot','#location-content-spool','#location-content-search']) $(selector).disabled=busy;
+  for(const selector of ['#location-content-slot','#location-content-choices','#location-content-search']) $(selector).disabled=busy;
 }
 function initLocations() {
   $('#location-content-close').onclick = $('#location-content-cancel').onclick = () => $('#location-content-dialog').close();
@@ -165,13 +182,17 @@ function initLocations() {
   $('#location-content-search').onkeydown = event => {
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
-      $('#location-content-spool').focus();
+      ($('#location-content-spool input:checked') || $('#location-content-spool input') || $('#location-content-clear')).focus();
     }
   };
-  $('#location-content-spool').onchange=updateContentDescription;
+  $('#location-content-choices').onchange = event => {
+    if (contentBusy || event.target.name !== 'location-content-choice') return;
+    selectedContentId = event.target.value ? Number(event.target.value) : null;
+    updateContentDescription();
+  };
   $('#location-content-form').onsubmit=async event=>{
     event.preventDefault();
-    if(contentBusy) return;
+    if(contentBusy || selectedContentId === expectedContentId) return;
     const version=contentOpenVersion;
     setContentBusy(true);
     $('#location-content-save').disabled=true;
@@ -179,7 +200,7 @@ function initLocations() {
     try {
       await request(`/api/locations/${contentLocationId}/contents`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         slot:Number($('#location-content-slot').value),
-        filament_id:$('#location-content-spool').value ? Number($('#location-content-spool').value) : null,
+        filament_id:selectedContentId,
         expected_filament_id:expectedContentId,
       })});
     } catch(error) {

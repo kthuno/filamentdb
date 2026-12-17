@@ -1,8 +1,8 @@
 import { openInventoryLabel } from './labels.js';
 import { t, th, getLocale, tn } from './i18n.js';
 import { load } from './actions.js';
-import { openConsumption } from './consumption.js';
-import { $, compareLocations, esc, notify, number, productLink, purchaseLabel, request } from './core.js';
+import { openConsumption, openSpoolPrintHistory } from './consumption.js';
+import { $, compareLocations, esc, notify, number, productLink, purchaseLabel, request, spoolIllustration } from './core.js';
 import { inventoryState, usageState } from './inventory-data.js';
 import { populateLocations } from './locations.js';
 let lastHandledLink = null;
@@ -112,6 +112,7 @@ function spoolActionButtons(spool) {
   const qrIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 13h2v4h-2zM13 19h4v2h-4zM19 19h2v2h-2z"/></svg>';
   return `<button type="button" class="spool-action-icon" data-spool-label="${spool.id}" title="${th('labels.native_edit_print')}" aria-label="${th('labels.open_spool_design',{name:esc(spool.name)})}">${qrIcon}</button><button type="button" class="spool-action-icon" data-consume="${spool.id}" title="${th("ui.registrer_forbrug_ca945d")}" aria-label="${th("ui.registrer_forbrug_paa_db38c3", {p1: esc(spool.name)})}">${consumeIcon}</button>`;
 }
+function remainingPercent(spool) { return Math.round(spool.remaining / spool.weight * 100); }
 function renderInventory() {
   const inventory = inventoryState.spools.filter(spool => !spool.archived);
   $('#material-overview').innerHTML = renderMaterialOverview(summarizeMaterials(inventory), inventory);
@@ -137,7 +138,7 @@ function renderInventory() {
   if ($('#sort').value === 'name') groups.sort((a,b) => a.name.localeCompare(b.name,getLocale())); if ($('#sort').value === 'remaining') groups.sort((a,b) => a.remaining-b.remaining);
   $('#count').textContent = t("ui.kort_6b5c86", {p0: filtered.length, p1: tn("ui.spole_8101b6", "ui.spoler_cde0a7", filtered.length, false), p2: groups.length});
   if ($('#sort').value === 'location') groups.sort(compareLocations);
-  $('#cards').innerHTML = groups.map(s => { const percent = Math.round(s.remaining/s.weight*100); const color = /^#[a-f0-9]{6}$/i.test(s.color_hex) ? s.color_hex : '#bd93f9'; return `<article class="card${s.members.length > 1 ? ' grouped-card' : ''}" tabindex="0" ${s.members.length === 1 ? `data-edit="${s.id}" aria-label="${th("ui.rediger_4d69d1", {p1: esc(s.name)})}"` : `data-expand aria-label="${th("ui.vaelg_en_spole_fra_30faee", {p0: esc(s.name)})}"`}><div class="card-body"><div class="spool-card-heading"><div class="spool-card-copy"><div class="spool-card-labels"><span class="badge">${esc([s.material,s.material_subtype].filter(Boolean).join(' '))}</span>${s.members.length > 1 ? `<span class="quantity-badge">${th("ui.spoler_9cc3c1", {p0: s.members.length})}</span>` : ''}</div><div class="manufacturer">${esc(s.manufacturer)}</div><h3>${esc(s.name)}${s.archived ? ` <small class="archived-label">${th("ui.arkiveret_e47d8a")}</small>` : ''}</h3><div class="product-id">${s.product_id ? `${th("ui.produkt_id_ed128a", {p0: esc(s.product_id)})}` : ''}</div><div class="color-name"><span class="swatch" style="background:${color}"></span>${th("ui.mm_cd3f10", {p9: esc(s.color || (s.transparency === 'transparent' ? t("ui.klar_79aac7") : t("ui.ingen_farve_angivet_930385"))), p10: s.transparency === 'transparent' ? th("ui.transparent_c8a1fe") : '', p11: number(s.diameter)})}</div><div class="purchase-format">${esc(purchaseLabel(s.purchase_format))}</div></div><div class="spool-card-graphic" style="--spool:${color}" aria-hidden="true"><div class="spool${s.transparency === 'transparent' ? ' transparent-spool' : ''}"></div></div></div><div class="spool-card-buttons"><button class="add-more" data-more="${s.id}">${th("ui.tilfoej_flere_930012")}</button>${productLink(s.product_url) ? `<a class="repurchase" href="${esc(productLink(s.product_url))}" target="_blank" rel="noopener noreferrer">${th("ui.genkoeb_0bf2e8")}</a>` : ''}</div><div class="weight-label"><span><b>${number(s.remaining)} g</b>${th("ui.g_1b1ff7", {p17: number(s.weight)})}</span><span>${th("ui.tilbage_312c7e", {p19: percent})}</span></div><div class="bar"><span style="width:${percent}%;${percent<20?'background:#ffb86c':''}"></span></div><div class="card-bottom"><span class="location" title="${esc(s.location)}">⌖ ${esc(s.location || t("ui.ingen_placering_96a4dd"))}</span>${s.members.length === 1 ? `<div class="card-actions">${spoolActionButtons(s)}</div>` : `<span>${th("ui.samlet_vaegt_22607d")}</span>`}</div>${s.members.length > 1 ? `<details class="spool-members"><summary>${th("ui.se_og_rediger_spoler_6b9775", {p0: s.members.length})}</summary>${s.members.map(item => `<div class="spool-member" data-edit="${item.id}" tabindex="0" aria-label="${th("ui.rediger_4d69d1", {p1: esc(item.name)})}"><div><strong>${th("ui.g_bc1299", {p2: esc(item.name), p3: number(item.remaining)})}</strong><small>${esc(item.active_slot || item.location || t("ui.ingen_placering_96a4dd"))}${item.purchase_date ? th("ui.koebt_f68e8d") + esc(item.purchase_date) : ''}</small></div><div class="card-actions">${spoolActionButtons(item)}</div></div>`).join('')}</details>` : ''}</div></article>`; }).join('');
+  $('#cards').innerHTML = groups.map(s => { const percent = remainingPercent(s); const color = /^#[a-f0-9]{6}$/i.test(s.color_hex) ? s.color_hex : '#bd93f9'; return `<article class="card${s.members.length > 1 ? ' grouped-card' : ''}" tabindex="0" ${s.members.length === 1 ? `data-edit="${s.id}" aria-label="${th("ui.rediger_4d69d1", {p1: esc(s.name)})}"` : `data-expand aria-label="${th("ui.vaelg_en_spole_fra_30faee", {p0: esc(s.name)})}"`}><div class="card-body"><div class="spool-card-heading"><div class="spool-card-copy"><div class="spool-card-labels"><span class="badge">${esc([s.material,s.material_subtype].filter(Boolean).join(' '))}</span>${s.members.length > 1 ? `<span class="quantity-badge">${th("ui.spoler_9cc3c1", {p0: s.members.length})}</span>` : ''}</div><div class="manufacturer">${esc(s.manufacturer)}</div><h3>${esc(s.name)}${s.archived ? ` <small class="archived-label">${th("ui.arkiveret_e47d8a")}</small>` : ''}</h3><div class="product-id">${s.product_id ? `${th("ui.produkt_id_ed128a", {p0: esc(s.product_id)})}` : ''}</div><div class="color-name"><span class="swatch" style="background:${color}"></span>${th("ui.mm_cd3f10", {p9: esc(s.color || (s.transparency === 'transparent' ? t("ui.klar_79aac7") : t("ui.ingen_farve_angivet_930385"))), p10: s.transparency === 'transparent' ? th("ui.transparent_c8a1fe") : '', p11: number(s.diameter)})}</div><div class="purchase-format">${esc(purchaseLabel(s.purchase_format))}</div></div><div class="spool-card-graphic" style="--spool:${color}" aria-hidden="true"><div class="spool${s.transparency === 'transparent' ? ' transparent-spool' : ''}"></div></div></div><div class="spool-card-buttons"><button class="add-more" data-more="${s.id}">${th("ui.tilfoej_flere_930012")}</button>${productLink(s.product_url) ? `<a class="repurchase" href="${esc(productLink(s.product_url))}" target="_blank" rel="noopener noreferrer">${th("ui.genkoeb_0bf2e8")}</a>` : ''}</div><div class="weight-label"><span><b>${number(s.remaining)} g</b>${th("ui.g_1b1ff7", {p17: number(s.weight)})}</span><span>${th("ui.tilbage_312c7e", {p19: percent})}</span></div><div class="bar${percent < 20 ? ' stock-low' : ''}"><span style="width:${percent}%"></span></div><div class="card-bottom"><span class="location" title="${esc(s.location)}">⌖ ${esc(s.location || t("ui.ingen_placering_96a4dd"))}</span>${s.members.length === 1 ? `<div class="card-actions">${spoolActionButtons(s)}</div>` : `<span>${th("ui.samlet_vaegt_22607d")}</span>`}</div>${s.members.length > 1 ? `<details class="spool-members"><summary>${th("ui.se_og_rediger_spoler_6b9775", {p0: s.members.length})}</summary>${s.members.map(item => `<div class="spool-member" data-edit="${item.id}" tabindex="0" aria-label="${th("ui.rediger_4d69d1", {p1: esc(item.name)})}"><div><strong>${th("ui.g_bc1299", {p2: esc(item.name), p3: number(item.remaining)})}</strong><small>${esc(item.active_slot || item.location || t("ui.ingen_placering_96a4dd"))}${item.purchase_date ? th("ui.koebt_f68e8d") + esc(item.purchase_date) : ''}</small></div><div class="card-actions">${spoolActionButtons(item)}</div></div>`).join('')}</details>` : ''}</div></article>`; }).join('');
   $('#empty').hidden = filtered.length !== 0;
   $('#empty h2').textContent = inventoryState.spools.length ? t("ui.ingen_spoler_matcher_din_soegning_3382ad") : t("ui.et_godt_print_starter_med_en_spole_0f556f");
   $('#empty p').textContent = inventoryState.spools.length ? t("ui.proev_en_anden_soegning_eller_juster_dine_filtre_50d16c") : t("ui.tilfoej_din_foerste_spole_og_faa_overblik_over_d_0119c2");
@@ -168,6 +169,16 @@ function edit(id) {
     option.value = option.textContent = spool.material;
     form.elements.material.add(option);
     form.elements.material.value = spool.material;
+  }
+  $('#spool-editor-summary').hidden = !spool;
+  if (spool) {
+    const stock = th('spool_editor.remaining', {remaining:number(spool.remaining), weight:number(spool.weight)});
+    $('#spool-editor-stock').innerHTML = `${spoolIllustration(spool)}<div>
+      <strong>${esc(spool.name)}</strong>
+      <small>${esc([spool.material, spool.color, `#${spool.id}`].filter(Boolean).join(' · '))}</small>
+      <meter${remainingPercent(spool) < 20 ? ' class="stock-low"' : ''} min="0" max="${Number(spool.weight)}" value="${Number(spool.remaining)}" aria-label="${stock}"></meter>
+      <small>${stock}</small>
+    </div>`;
   }
   populateLocations(id);
   $('#editor').showModal();
@@ -202,6 +213,11 @@ async function handleSpoolLink() {
 
 function initInventory() {
   $('#add').onclick = $('#empty-add').onclick = () => edit();
+  $('#open-spool-print-history').onclick = () => {
+    const id = Number($('#form').elements.id.value);
+    const spool = inventoryState.spools.find(item => item.id === id);
+    if (spool) return openSpoolPrintHistory(spool);
+  };
   $('#close').onclick = $('#cancel').onclick = () => $('#editor').close();
   $('#cards').onclick = async e => { const label = e.target.closest('[data-spool-label]'); if(label) { if(label.disabled)return; label.disabled=true; try { await openInventoryLabel(Number(label.dataset.spoolLabel)); } catch(error) { notify(error.message); } finally { label.disabled=false; } return; } const more = e.target.closest('[data-more]'); if(more) { addMore(Number(more.dataset.more)); return; } const consume = e.target.closest('[data-consume]'); if (consume) { openConsumption(Number(consume.dataset.consume)); return; } if (e.target.closest('button, a, summary')) return; const target = e.target.closest('[data-edit]'); if(target) { edit(Number(target.dataset.edit)); return; } const card = e.target.closest('[data-expand]'); if(card && !e.target.closest('details')) card.querySelector('details').open = true; };
   $('#cards').onkeydown = event => { if (!['Enter', ' '].includes(event.key) || !event.target.matches('[data-edit], [data-expand]')) return; event.preventDefault(); event.target.click(); };
