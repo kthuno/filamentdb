@@ -1,6 +1,6 @@
 import { t, th, getLocale } from './i18n.js';
 import { edit, load, loadUsage } from './actions.js';
-import { $, esc, formatPrintTime, notify, number, request } from './core.js';
+import { $, esc, formatPrintTime, notify, number, request, spoolIllustration } from './core.js';
 import { inventoryState, usageState } from './inventory-data.js';
 import { PrintEditor } from './prints.js';
 import { dailyUsageTimeline, filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, stockInputMax, usageDate, usageWasteReason, wasteReasons } from './usage-model.js';
@@ -112,18 +112,66 @@ function renderUsageTimeline(days, latestPrintDate) {
     if (overflow > 0) scroller.scrollLeft += overflow + 16;
   }
 }
+function renderPrintSpools(items) {
+  return `<ul class="usage-print-spools">${items.map(item => {
+    const transparent = item.transparency === 'transparent';
+    const description = [item.material, item.color, transparent ? t('ui.transparent_aac7e8') : ''].filter(Boolean).join(' · ');
+    return `<li>
+      ${spoolIllustration(item)}
+      <span class="usage-spool-copy"><strong>${esc(item.name)}</strong><small>${esc(description)}</small><b>${number(item.grams, 2)} g</b></span>
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+function usagePrintStatus(status) {
+  return {
+    pending:['pending','ui.afventer_ecd979'],
+    in_progress:['in-progress','ui.igangvaerende_11ccd3'],
+    completed:['completed','ui.gennemfoert_183bb5'],
+    failed:['failed','ui.fejlet_2c98b9'],
+  }[status] || ['','ui.ikke_angivet_898bb9'];
+}
+
+let spoolHistoryRequest = 0;
+export async function openSpoolPrintHistory(spool) {
+  const requestId = ++spoolHistoryRequest;
+  const dialog = $('#spool-print-history');
+  const content = $('#spool-print-history-content');
+  $('#spool-print-history-spool').textContent = [spool.name, spool.material, `#${spool.id}`].filter(Boolean).join(' · ');
+  content.textContent = t('ui.henter_historik_715369');
+  if (!dialog.open) dialog.showModal();
+  try {
+    const rows = await request(`/api/filaments/${spool.id}/consumption`);
+    if (requestId !== spoolHistoryRequest || !dialog.open) return;
+    const history = sortUsageGroups(groupUsage(rows.filter(row => row.print_id != null && row.waste_id == null)), 'date', 'desc');
+    if (!history.length) {
+      content.textContent = t('spool_editor.no_prints');
+      return;
+    }
+    const formatDate = new Intl.DateTimeFormat(getLocale(), {dateStyle:'medium', timeZone:'UTC'});
+    content.innerHTML = `<ul class="spool-history-list">${history.map(({entry, grams}) => {
+      const [statusClass, statusKey] = usagePrintStatus(entry.print_status);
+      const date = formatDate.format(new Date(`${entry.print_date}T00:00:00Z`));
+      return `<li>
+        ${entry.has_image ? `<img src="/api/prints/${Number(entry.print_id)}/image" alt="" loading="lazy">` : ''}
+        <div><strong>${esc(entry.project_name)}</strong><div class="spool-history-meta">
+          <time datetime="${esc(entry.print_date)}">${esc(date)}</time><span class="print-status ${statusClass}">${th(statusKey)}</span>
+        </div></div>
+        <b class="${entry.print_status === 'failed' ? 'spool-history-waste' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(grams)}) : `${number(grams)} g`}</b>
+      </li>`;
+    }).join('')}</ul>`;
+  } catch (error) {
+    if (requestId === spoolHistoryRequest && dialog.open) content.textContent = error.message;
+  }
+}
+
 function openTimelinePrint(printId) {
   const {entry, grams, items} = groupUsage(usageState.entries)
     .find(group => !group.waste && group.entry.print_id === printId) || {};
   if (!entry) return;
   const date = new Intl.DateTimeFormat(getLocale(), {dateStyle:'long', timeZone:'UTC'})
     .format(new Date(`${entry.print_date}T00:00:00Z`));
-  const [statusClass, statusKey] = {
-    pending:['pending','ui.afventer_ecd979'],
-    in_progress:['in-progress','ui.igangvaerende_11ccd3'],
-    completed:['completed','ui.gennemfoert_183bb5'],
-    failed:['failed','ui.fejlet_2c98b9'],
-  }[entry.print_status] || ['','ui.ikke_angivet_898bb9'];
+  const [statusClass, statusKey] = usagePrintStatus(entry.print_status);
   $('#usage-print-title').textContent = entry.project_name;
   $('#usage-print-details').innerHTML = `
     <div class="usage-print-meta">
@@ -137,7 +185,7 @@ function openTimelinePrint(printId) {
     </dl>
     <section class="usage-print-section">
       <h3>${th('usage.print_spools')}</h3>
-      <ul class="usage-print-spools">${items.map(item => `<li><span><strong>${esc(item.name)}</strong><small>${esc([item.material, item.color].filter(Boolean).join(' · '))}</small></span><b>${number(item.grams)} g</b></li>`).join('')}</ul>
+      ${renderPrintSpools(items)}
     </section>
     ${entry.project_note?.trim() ? `<section class="usage-print-section usage-print-notes"><h3>${th('ui.note_d8da2c')}</h3><p class="usage-print-note">${esc(entry.project_note)}</p></section>` : ''}`;
   $('#usage-print-dialog').showModal();
@@ -160,7 +208,7 @@ function renderUsageHistory() {
     const entry = group.entry;
     if (group.waste) return `<article class="usage-record"><div><strong>${th("ui.spild_60336a", {p0: esc(wasteReasons[entry.waste_reason] || t("ui.andet_spild_26668b"))})}</strong><time>${th("ui.spoler_1b49fc", {p1: esc(entry.waste_date), p2: group.items.length})}</time>${entry.linked_project_name ? `<p>${th("ui.print_380d8b", {p0: esc(entry.linked_project_name)})}</p>` : ''}<p>${esc(entry.waste_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${group.items.map(item => `<p>${esc(item.name)} · ${esc(item.material)}: <b>${number(item.grams)} g</b></p>`).join('')}</details></div><div class="usage-record-action"><b>${number(group.grams)} g</b><button data-edit-waste="${entry.waste_id}">${th("ui.rediger_spild_89ed48")}</button><button class="danger" data-delete-waste="${entry.waste_id}">${th("ui.slet_spild_106f4b")}</button></div></article>`;
     if (!group.project) return `<article class="usage-record"><div><strong>${esc(entry.name)} · ${esc(entry.material)}</strong><small>${esc(entry.manufacturer)} · ${esc(entry.color || '')}</small><time>${esc(new Date(entry.created_at.replace(' ', 'T') + 'Z').toLocaleString(getLocale()))}</time><p>${esc(entry.note)}</p></div><div class="usage-record-action"><b>${number(entry.grams)} g</b><button data-delete-usage="${entry.id}" class="danger">${th("ui.slet_forbrug_bebf35")}</button></div></article>`;
-    return `<article class="usage-record" data-edit-print="${entry.print_id}" tabindex="0" aria-label="${th("ui.rediger_print_584172", {p1: esc(entry.project_name)})}"><div class="usage-print-content">${entry.has_image ? `<a href="/api/prints/${entry.print_id}/image" target="_blank" rel="noopener"><img class="print-thumbnail" src="/api/prints/${entry.print_id}/image" alt="${th("ui.billede_af_e72c4a", {p2: esc(entry.project_name)})}" loading="lazy"></a>` : ''}<div class="usage-print-text"><strong>${esc(entry.project_name)}</strong><span class="print-status ${entry.print_status === 'failed' ? 'failed' : entry.print_status === 'in_progress' ? 'in-progress' : entry.print_status === 'pending' ? 'pending' : 'completed'}">${entry.print_status === 'failed' ? th("ui.fejlet_2c98b9") : entry.print_status === 'in_progress' ? th("ui.igangvaerende_11ccd3") : entry.print_status === 'pending' ? th("ui.afventer_ecd979") : th("ui.gennemfoert_183bb5")}</span><time>${th("ui.spoler_printtid_9f27e0", {p6: esc(entry.print_date), p7: group.items.length, p8: esc(formatPrintTime(entry.duration_minutes))})}</time><p>${esc(entry.project_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${group.items.map(item => `<p>${esc(item.name)} · ${esc(item.material)} · ${esc(item.color || '')}: <b>${number(item.grams)} g</b></p>`).join('')}</details></div></div><div class="usage-record-action"><b class="${entry.print_status === 'failed' ? 'usage-waste-amount' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(group.grams, 2)}) : `${number(group.grams)} g`}</b><button data-delete-print="${entry.print_id}" class="danger">${th("ui.slet_print_f7524c")}</button></div></article>`;
+    return `<article class="usage-record" data-edit-print="${entry.print_id}" tabindex="0" aria-label="${th("ui.rediger_print_584172", {p1: esc(entry.project_name)})}"><div class="usage-print-content">${entry.has_image ? `<a href="/api/prints/${entry.print_id}/image" target="_blank" rel="noopener"><img class="print-thumbnail" src="/api/prints/${entry.print_id}/image" alt="${th("ui.billede_af_e72c4a", {p2: esc(entry.project_name)})}" loading="lazy"></a>` : ''}<div class="usage-print-text"><strong>${esc(entry.project_name)}</strong><span class="print-status ${entry.print_status === 'failed' ? 'failed' : entry.print_status === 'in_progress' ? 'in-progress' : entry.print_status === 'pending' ? 'pending' : 'completed'}">${entry.print_status === 'failed' ? th("ui.fejlet_2c98b9") : entry.print_status === 'in_progress' ? th("ui.igangvaerende_11ccd3") : entry.print_status === 'pending' ? th("ui.afventer_ecd979") : th("ui.gennemfoert_183bb5")}</span><time>${th("ui.spoler_printtid_9f27e0", {p6: esc(entry.print_date), p7: group.items.length, p8: esc(formatPrintTime(entry.duration_minutes))})}</time><p>${esc(entry.project_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${renderPrintSpools(group.items)}</details></div></div><div class="usage-record-action"><b class="${entry.print_status === 'failed' ? 'usage-waste-amount' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(group.grams, 2)}) : `${number(group.grams)} g`}</b><button data-delete-print="${entry.print_id}" class="danger">${th("ui.slet_print_f7524c")}</button></div></article>`;
   }).join('') : `<p>${usageState.entries.length ? th("ui.ingen_registreringer_matcher_filtrene_c0779f") : th("ui.intet_materialeforbrug_registreret_endnu_ba09d7")}</p>`;
 }
 

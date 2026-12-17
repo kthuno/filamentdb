@@ -36,8 +36,9 @@ test('daily chart groups print lines into one point and includes waste in daily 
 test('consumption timeline follows filters and opens a read-only print summary with an image', async()=>{
   const ui=await setup();
   ui.context.records=[
-    {id:1,print_id:4,project_name:'Holder',print_date:'2026-11-30',print_status:'completed',duration_minutes:45,project_note:'<Note>',has_image:1,material:'PETG',grams:60},
+    {id:1,print_id:4,project_name:'Holder',print_date:'2026-11-30',print_status:'completed',duration_minutes:45,project_note:'<Note>',has_image:1,name:'Ocean',material:'PETG',color:'Blue',color_hex:'#2196f3',transparency:'transparent',grams:60},
     {id:2,print_id:5,project_name:'Tray',print_date:'2026-11-29',material:'PLA',grams:30},
+    {id:3,print_id:4,project_name:'Holder',print_date:'2026-11-30',name:'Stone',material:'PLA',color_hex:'red;display:none',grams:0.2},
   ];
   vm.runInContext('usageState.entries=records',ui.context);
   ui.consumption.initConsumption();
@@ -54,8 +55,13 @@ test('consumption timeline follows filters and opens a read-only print summary w
   assert.match(details,/src="\/api\/prints\/4\/image"/);
   assert.match(details,/Gennemført/);
   assert.match(details,/45 min/);
-  assert.match(details,/60 g/);
-  assert.match(details,/PETG/);
+  assert.match(details,/60,2 g/);
+  assert.match(details,/PETG · Blue · Transparent/i);
+  assert.match(details,/usage-spool-icon is-transparent[^>]*--spool-color:#2196f3/);
+  assert.match(details,/--spool-color:#a9aabd/);
+  assert.match(details,/0,2 g/);
+  assert.doesNotMatch(details,/display:none/);
+  assert.match(ui.nodes.get('#usage-list').innerHTML,/<details>[^]*--spool-color:#2196f3/);
   assert.match(details,/&lt;Note&gt;/);
   assert.doesNotMatch(details,/<input|<textarea|<select/);
   ui.nodes.get('#usage-material').value='asa';

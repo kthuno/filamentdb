@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const nodes = new Map();
 const context = vm.createContext({Intl, URL, window: {location: {hash: ''}, addEventListener() {}}, document: {querySelector(selector) {
-  if (!nodes.has(selector)) nodes.set(selector, {value: '', dataset: {}, addEventListener() {}, classList: {toggle() {}}, setAttribute() {}});
+  if (!nodes.has(selector)) nodes.set(selector, {value: '', dataset: {}, addEventListener() {}, classList: {toggle() {}}, setAttribute() {}, focus() {}});
   return nodes.get(selector);
 }}});
 const {loadFrontend} = require('./frontend-loader.cjs');
@@ -174,6 +174,45 @@ test('add more copies product fields but resets individual spool state', () => {
   assert.equal(fields.notes.value,'');
   assert.equal(fields.id.value,'');
   assert.match(fields.purchase_date.value,/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('spool editor opens read-only print history for the selected roll', async () => {
+  const dialog = vm.runInContext("$('#spool-print-history')",context);
+  dialog.showModal = () => { dialog.open = true; };
+  vm.runInContext(`
+    savedHistoryRequest = request;
+    request = async url => {
+      historyUrl = url;
+      return [
+        {print_id:4,project_name:'<Holder>',print_date:'2026-11-10',print_status:'completed',has_image:1,grams:15},
+        {print_id:5,project_name:'Tray',print_date:'2026-11-12',print_status:'failed',grams:5},
+        {print_id:null,note:'Individual usage',grams:3},
+        {print_id:null,waste_id:1,note:'Separate waste',grams:2},
+      ];
+    };
+    inventoryState.spools = [{id:7,name:'Blue PLA',material:'PLA Basic',weight:1000,remaining:125}];
+  `, context);
+  try {
+    vm.runInContext('edit(7)',context);
+    assert.match(nodes.get('#spool-editor-stock').innerHTML,/<meter class="stock-low"/);
+    vm.runInContext('inventoryState.spools[0].remaining = 200; edit(7)',context);
+    assert.match(nodes.get('#spool-editor-stock').innerHTML,/<meter min="0" max="1000" value="200"/);
+    await nodes.get('#open-spool-print-history').onclick();
+    assert.equal(vm.runInContext('historyUrl',context),'/api/filaments/7/consumption');
+    assert.match(nodes.get('#spool-print-history-spool').textContent,/Blue PLA · PLA Basic · #7/);
+    const html = nodes.get('#spool-print-history-content').innerHTML;
+    assert.ok(html.indexOf('Tray') < html.indexOf('&lt;Holder&gt;'));
+    assert.match(html,/5 g spild/);
+    assert.match(html,/15 g/);
+    assert.match(html,/\/api\/prints\/4\/image/);
+    assert.doesNotMatch(html,/Individual usage|Separate waste/);
+    vm.runInContext('request = async () => []',context);
+    await nodes.get('#open-spool-print-history').onclick();
+    assert.match(nodes.get('#spool-print-history-content').textContent,/endnu ikke brugt/);
+  } finally {
+    dialog.open = false;
+    vm.runInContext('request = savedHistoryRequest',context);
+  }
 });
 
 test('QR label encodes a permanent deep link locally with a quiet zone', () => {
@@ -384,9 +423,9 @@ test('print editing offers the previous consumption even on an empty spool', () 
   assert.match(nodes.get('#print-items').innerHTML, /max="1000"/);
   assert.match(nodes.get('#print-items').innerHTML, /value="1000"/);
   vm.runInContext('printDraft.items = []; renderPrintCandidates()', context);
-  assert.match(nodes.get('#print-spool').innerHTML, /value="81"/);
+  assert.match(nodes.get('#print-spool').innerHTML, /data-pick-print-spool="81"/);
   vm.runInContext('printDraft.originalItems = []; renderPrintCandidates()', context);
-  assert.doesNotMatch(nodes.get('#print-spool').innerHTML, /value="81"/);
+  assert.doesNotMatch(nodes.get('#print-spool').innerHTML, /data-pick-print-spool="81"/);
 });
 
 test('usage statistics count project lines once, use print dates and combine rolls', () => {
@@ -482,7 +521,7 @@ test('print again copies saved data into a new draft with current stock and repl
     savedRepeatLoad = load; savedRepeatRequest = request;
     repeatRequests = [];
     repeatSource = {archive_file_id:7,id:44,name:'Vase',note:'Original note',project_url:'https://example.com/model',image:'data:image/jpeg;base64,test',print_date:'2020-01-01',status:'failed',duration_minutes:185,items:[{filament_id:81,grams:100}]};
-    load = async () => { inventoryState.spools = [{id:81,name:'Tom spole',material:'PLA',remaining:0},{id:82,name:'Ny rulle',material:'PLA',remaining:500}]; };
+    load = async () => { inventoryState.spools = [{id:81,name:'Tom spole',material:'PLA',remaining:0},{id:82,name:'Ny rulle',material:'PLA',color_hex:'#2196f3',remaining:500}]; };
     request = async (url,options) => { repeatRequests.push({url,options}); return url === '/api/files' ? [{id:7,name:'Model',filename:'model.3mf'}] : url.endsWith('/preview') ? {plates:[]} : repeatSource; };
   `,context);
   try {
@@ -497,13 +536,20 @@ test('print again copies saved data into a new draft with current stock and repl
     assert.equal(vm.runInContext('printDraft.image',context),'data:image/jpeg;base64,test');
     assert.notEqual(nodes.get('#print-date').value,'2020-01-01');
     assert.equal(nodes.get('#print-repeat').hidden,true);
+    assert.equal(nodes.get('#print-editor-summary').hidden,true);
     assert.equal(nodes.get('#print-save').textContent,'Gem print');
     assert.equal(nodes.get('#print-status').value,'completed');
     assert.equal(nodes.get('#print-hours').value,'3');
     assert.equal(nodes.get('#print-minutes').value,'5');
     assert.match(nodes.get('#print-items').innerHTML,/max="0"/);
     assert.equal(vm.runInContext('repeatRequests.length',context),3);
-    nodes.get('#print-items').onchange({target:{dataset:{printSpool:'81'},value:'82'}});
+    nodes.get('#print-items').onclick({target:{closest:selector => selector === '[data-replace-print-spool]' ? {dataset:{replacePrintSpool:'81'}} : null}});
+    assert.equal(nodes.get('#print-spool-picker').hidden,false);
+    assert.match(nodes.get('#print-spool').innerHTML,/--spool-color:#2196f3/);
+    assert.doesNotMatch(nodes.get('#print-spool').innerHTML,/data-pick-print-spool="81"/);
+    nodes.get('#print-spool').onclick({target:{closest:() => ({dataset:{pickPrintSpool:'82'}})}});
+    assert.equal(nodes.get('#print-spool-picker').hidden,true);
+    assert.match(nodes.get('#print-items').innerHTML,/--spool-color:#2196f3/);
     assert.equal(vm.runInContext('printDraft.items[0].filament_id',context),82);
     assert.equal(vm.runInContext('printDraft.items[0].grams',context),100);
     assert.equal(vm.runInContext('repeatSource.items[0].filament_id',context),81);
@@ -512,7 +558,19 @@ test('print again copies saved data into a new draft with current stock and repl
     assert.equal(vm.runInContext('printDraft.printId',context),44);
     assert.equal(vm.runInContext('printAvailable(inventoryState.spools[0])',context),100);
     assert.equal(nodes.get('#print-repeat').hidden,false);
+    assert.equal(nodes.get('#print-editor-summary').hidden,false);
+    assert.equal(nodes.get('#print-editor-name').textContent,'Vase');
+    assert.match(nodes.get('#print-editor-meta').textContent,/3 t 5 min/);
+    assert.equal(nodes.get('#print-editor-cover').src,'/api/prints/44/image');
     assert.equal(nodes.get('#print-status').value,'failed');
+    nodes.get('#print-add').onclick();
+    nodes.get('#print-search').value = 'ny rulle';
+    nodes.get('#print-search').oninput();
+    assert.match(nodes.get('#print-spool').innerHTML,/data-pick-print-spool="82"/);
+    nodes.get('#print-spool').onclick({target:{closest:() => ({dataset:{pickPrintSpool:'82'}})}});
+    assert.equal(vm.runInContext('printDraft.items[1].filament_id',context),82);
+    assert.equal(vm.runInContext('printDraft.items[1].grams',context),'');
+    assert.equal(vm.runInContext('repeatRequests.some(call => call.options?.method)',context),false);
   } finally {
     vm.runInContext('load = savedRepeatLoad; request = savedRepeatRequest',context);
   }
@@ -593,6 +651,8 @@ test('waste dialog reuses spool lines but submits a separate waste record only o
     assert.equal(nodes.get('#print-name').required,false);
     assert.equal(nodes.get('#print-project-url').disabled,true);
     assert.equal(nodes.get('#waste-reason-field').hidden,false);
+    assert.equal(nodes.get('#print-editor-summary').hidden,true);
+    assert.equal(nodes.get('#print-files-section').hidden,true);
     vm.runInContext('printDraft.items = [{filament_id:81,grams:50}]',context);
     nodes.get('#waste-reason').value = 'purge';
     nodes.get('#waste-project').value = '44';
@@ -615,11 +675,14 @@ test('waste dialog reuses spool lines but submits a separate waste record only o
     projectSelect.onchange();
     assert.equal(nodes.get('#print-spool-fields').disabled,true);
     assert.equal(nodes.get('#waste-failed-print').hidden,false);
+    assert.equal(nodes.get('#print-notes-section').hidden,true);
     const writes = vm.runInContext('wasteRequests.filter(item => item.options).length',context);
     await nodes.get('#print-form').onsubmit({preventDefault(){}});
     assert.equal(vm.runInContext('printDraft.printId',context),45);
     assert.equal(vm.runInContext('wasteRequests.filter(item => item.options).length',context),writes);
     assert.equal(nodes.get('#print-spool-fields').disabled,false);
+    assert.equal(nodes.get('#print-files-section').hidden,false);
+    assert.equal(nodes.get('#print-notes-section').hidden,false);
   } finally {
     delete nodes.get('#waste-project').selectedOptions;
     vm.runInContext('load = savedWasteLoad; request = savedWasteRequest; loadUsage = savedWasteUsage; notify = savedWasteNotify; setWasteMode(false)',context);

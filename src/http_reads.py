@@ -350,7 +350,7 @@ class ReadRoutes:
             with closing(connect()) as conn:
                 rows = [
                     dict(row)
-                    for row in conn.execute("""SELECT c.*, f.name, f.material, f.manufacturer, f.color
+                    for row in conn.execute("""SELECT c.*, f.name, f.material, f.manufacturer, f.color, f.color_hex, f.transparency
                     , p.name AS project_name, p.print_date, p.note AS project_note, p.project_url, p.status AS print_status, p.duration_minutes, p.archive_file_id
                     , w.waste_date, w.reason AS waste_reason, w.note AS waste_note, w.project_id AS linked_project_id, wp.name AS linked_project_name
                     , CASE WHEN p.archive_file_id IS NOT NULL OR p.image<>'' THEN 1 ELSE 0 END AS has_image
@@ -374,7 +374,10 @@ class ReadRoutes:
                 rows = [
                     dict(row)
                     for row in conn.execute(
-                        """SELECT c.*, p.print_date, w.waste_date FROM consumption c
+                        """SELECT c.*, p.print_date, w.waste_date, p.name AS project_name,
+                        p.status AS print_status,
+                        CASE WHEN p.archive_file_id IS NOT NULL OR p.image<>'' THEN 1 ELSE 0 END AS has_image
+                        FROM consumption c
                         LEFT JOIN prints p ON p.id=c.print_id
                         LEFT JOIN waste w ON w.id=c.waste_id
                         WHERE c.filament_id=? ORDER BY c.id DESC""",

@@ -1238,6 +1238,15 @@ class ApiTest(unittest.TestCase):
             },
         )
         project = json.load(self.request("/api/consumption"))[0]["print_id"]
+        first_history = json.load(self.request(f"/api/filaments/{first}/consumption"))
+        self.assertEqual(len(first_history), 1)
+        self.assertEqual(first_history[0]["print_id"], project)
+        self.assertEqual(first_history[0]["project_name"], "Failed")
+        self.assertEqual(first_history[0]["print_status"], "failed")
+        self.assertEqual(first_history[0]["grams"], 100)
+        self.assertEqual(
+            json.load(self.request(f"/api/filaments/{second}/consumption")), []
+        )
         payload = {
             "waste_date": "2026-11-12",
             "reason": "purge",
