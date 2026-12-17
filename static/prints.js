@@ -68,6 +68,29 @@ function updatePrintProjectLink() {
   if (link) anchor.setAttribute('href', link);
   else anchor.removeAttribute('href');
 }
+function selectedFailedPrint() {
+  const select = $('#waste-project');
+  return printDraft.wasteMode && select.selectedOptions?.[0]?.dataset.status === 'failed';
+}
+
+function renderWasteProject() {
+  const failed = selectedFailedPrint();
+  renderWasteFields(failed);
+  $('#print-save').textContent = failed ? t("waste.open_failed_print") :
+    printDraft.wasteId === null ? t("ui.gem_spild_05adb5") : t("ui.gem_aendringer_04d6e9");
+}
+
+function renderWasteFields(failed) {
+  $('#print-spool-fields').hidden = failed;
+  $('#print-spool-fields').disabled = failed;
+  $('#waste-failed-print').hidden = !failed;
+  $('#waste-reason-field').hidden = !printDraft.wasteMode || failed;
+  for (const selector of ['#print-date', '#print-note']) {
+    $(selector + '-field').hidden = failed;
+    $(selector).disabled = failed;
+  }
+}
+
 function setWasteMode(enabled) {
   $('#print-knowledge-panel').hidden = true;
   ++archiveImageVersion;
@@ -78,7 +101,7 @@ function setWasteMode(enabled) {
   $('#print-name').required = !enabled;
   $('#print-archive-file').disabled = enabled;
   $('#print-project-url').disabled = enabled; $('#print-hours').disabled = enabled; $('#print-minutes').disabled = enabled;
-  $('#waste-reason-field').hidden = !enabled;
+  renderWasteFields(false);
   $('#waste-project-field').hidden = !enabled;
 }
 async function openWasteEditor(id = null) {
@@ -89,15 +112,14 @@ async function openWasteEditor(id = null) {
   printDraft.originalItems = waste ? waste.items.map(item => ({...item})) : [];
   printDraft.items = printDraft.originalItems.map(item => ({...item}));
   $('#print-dialog h2').textContent = waste ? t("ui.rediger_spild_89ed48") : t("ui.registrer_spild_4b89dc");
-  $('#print-save').textContent = waste ? t("ui.gem_aendringer_04d6e9") : t("ui.gem_spild_05adb5");
   $('#print-repeat').hidden = true;
   const now = new Date();
   $('#print-date').value = waste ? waste.waste_date : `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   $('#print-note').value = waste?.note || '';
   $('#waste-reason').value = waste?.reason || 'other';
-  $('#waste-project').innerHTML = `<option value="">${th("ui.ingen_tilknytning_d45a55")}</option>` + projects.map(project => `<option value="${project.id}">${esc(project.name)} · ${esc(project.print_date)}</option>`).join('');
+  $('#waste-project').innerHTML = `<option value="">${th("ui.ingen_tilknytning_d45a55")}</option>` + projects.map(project => `<option value="${project.id}" data-status="${esc(project.status)}">${esc(project.name)} · ${esc(project.print_date)}${project.status === 'failed' ? ' · ' + th("ui.fejlet_2c98b9") : ''}</option>`).join('');
   $('#waste-project').value = waste?.project_id == null ? '' : String(waste.project_id);
-  renderPrintItems(); if (!$('#print-dialog').open) $('#print-dialog').showModal(); $('#waste-reason').focus();
+  renderWasteProject(); renderPrintItems(); if (!$('#print-dialog').open) $('#print-dialog').showModal(); $('#waste-reason').focus();
 }
 async function openPrintEditor(id = null, repeat = false) {
   await load();
@@ -189,6 +211,7 @@ function initPrints() {
     catch(error) { $('#usage-error').textContent = error.message; }
     finally { button.disabled = false; }
   };
+  $('#waste-project').onchange = renderWasteProject;
   $('#print-search').oninput = renderPrintCandidates;
   $('#print-add').onclick = () => { const id = Number($('#print-spool').value); if (!inventoryState.spools.some(s => s.id === id) || printDraft.items.some(item => item.filament_id === id)) return; const pending = printDraft.items.find(item => item.filament_id < 0); if (pending) pending.filament_id = id; else printDraft.items.push({filament_id:id,grams:''}); renderPrintItems(); };
   $('#print-items').oninput = event => { const id = Number(event.target.dataset.printGrams); const item = printDraft.items.find(item => item.filament_id === id); if(item) { item.grams = event.target.value; updatePrintTotal(); } };
@@ -205,6 +228,14 @@ function initPrints() {
   $('#print-close').onclick = $('#print-cancel').onclick = () => $('#print-dialog').close();
   $('#print-form').onsubmit = async event => {
     event.preventDefault(); $('#print-error').textContent = '';
+    if (selectedFailedPrint()) {
+      const button = $('#print-save');
+      button.disabled = true;
+      try { await openPrintEditor(Number($('#waste-project').value)); }
+      catch (error) { $('#print-error').textContent = error.message; }
+      finally { button.disabled = false; }
+      return;
+    }
     if (printDraft.imageLoading) { $('#print-error').textContent = t("ui.vent_mens_billedet_behandles_3e22f8"); return; }
     if (printDraft.items.some(item => !inventoryState.spools.some(spool => spool.id === item.filament_id))) { $('#print-error').textContent = t("ui.vaelg_en_konkret_spole_til_hver_forbrugslinje_a240c2"); return; }
     if(!printDraft.items.length) { $('#print-error').textContent = t("ui.tilfoej_mindst_en_spole_9ab81d"); return; }
