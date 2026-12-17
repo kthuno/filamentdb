@@ -29,7 +29,7 @@ test('daily chart groups print lines into one point and includes waste in daily 
   assert.equal((html.match(/data-open-timeline-print=/g)||[]).length,1);
   assert.equal((html.match(/<circle class="timeline-marker"/g)||[]).length,1);
   assert.match(html,/&lt;Holder&gt;[^"]+90 g · PETG, PLA/);
-  assert.match(html,/105 g<\/title>/);
+  assert.match(html,/class="timeline-waste"[^>]*><title>[^<]*105 g · Heraf 15 g spild<\/title>/);
   assert.match(html,/class="timeline-average"/);
 });
 

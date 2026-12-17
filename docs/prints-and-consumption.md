@@ -36,11 +36,11 @@ API field `duration_minutes` is an optional integer from 1 to 1,000,000 or `null
 
 ## Waste and failed prints
 
-Choose **Consumption → Record waste**. Enter date, reason (**Failed print**, **Purge / color change**, **Calibration**, or **Other waste**), optional note, and grams per spool. Optionally link an existing print. This is always **additional consumption**; a failed print already counts as waste through its own lines and must not be recorded twice.
+Choose **Consumption → Record waste**. Enter date, reason (**Failed print**, **Purge / color change**, **Calibration**, or **Other waste**), optional note, and grams per spool. Optionally link an existing print. For a print marked **Failed**, the form opens the original print because its recorded consumption already counts as waste. Record any separate material waste without linking it to the failed print.
 
 Waste appears as a combined history entry with **Edit waste** and **Delete waste**. Creation, editing, and deletion update all spools atomically. An invalid line rejects the whole change. Spools with waste history cannot be deleted; individual waste lines cannot be deleted separately. Deleting a linked print removes only that link, preserving independent waste and restoring only the print's own consumption.
 
-Statistics show total consumption, waste grams/percentage, and waste by reason. Each consumption line counts once: independent waste, failed print, or other consumption. Changing a print from failed to completed removes its consumption from waste totals without changing weights. Existing individual consumption remains ordinary consumption. Waste is included in database backups, not inventory CSV.
+The consumption timeline highlights waste within each daily bar. The filtered history shows the waste subtotal and labels the weight on failed print cards. Statistics show total consumption, waste grams/percentage, and waste by reason. Each consumption line counts once: independent waste, failed print, or other consumption. Changing a print from failed to completed removes its consumption from waste totals without changing weights. Existing individual consumption remains ordinary consumption. Waste is included in database backups, not inventory CSV.
 
 API: `POST /api/waste`, `GET/PUT/DELETE /api/waste/{id}`. Payload contains `waste_date`, `reason` (`failed_print`, `purge`, `calibration`, `other`), optional `note`, optional `project_id`, and `items` with `filament_id` and `grams`. `GET /api/prints` supplies print choices without images. SQLite and MySQL migrations are automatic and repeatable without changing existing remaining weights.
 

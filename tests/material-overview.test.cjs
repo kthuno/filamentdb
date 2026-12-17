@@ -532,7 +532,8 @@ test('print status labels include failed consumption in history and statistics',
 test('waste statistics combine failed print usage with extra waste without duplicating either', () => {
   nodes.get('#usage-reset').onclick();
   vm.runInContext(`usageState.entries = [
-    {id:1,filament_id:1,print_id:3,print_status:'failed',print_date:'2026-11-12',project_name:'Fejl',project_note:'',grams:100,name:'PLA',material:'PLA'},
+    {id:1,filament_id:1,print_id:3,print_status:'failed',print_date:'2026-11-12',project_name:'Fejl',project_note:'',grams:80,name:'PLA',material:'PLA'},
+    {id:5,filament_id:2,print_id:3,print_status:'failed',print_date:'2026-11-12',project_name:'Fejl',project_note:'',grams:20,name:'PETG',material:'PETG'},
     {id:2,filament_id:1,print_id:null,waste_id:7,waste_date:'2026-11-12',waste_reason:'purge',waste_note:'<Extra>',linked_project_name:'Fejl',grams:20,name:'PLA',material:'PLA'},
     {id:3,filament_id:2,print_id:null,waste_id:7,waste_date:'2026-11-12',waste_reason:'purge',waste_note:'<Extra>',linked_project_name:'Fejl',grams:30,name:'PETG',material:'PETG'},
     {id:4,filament_id:1,print_id:null,created_at:'2025-01-01 00:00:00',grams:50,name:'PLA',material:'PLA'}
@@ -548,12 +549,23 @@ test('waste statistics combine failed print usage with extra waste without dupli
   assert.match(html,/&lt;Extra&gt;/);
   assert.match(nodes.get('#usage-statistics-summary').innerHTML,/75/);
   assert.match(nodes.get('#usage-waste').innerHTML,/Purge \/ farveskift/);
-  vm.runInContext('usageState.entries[0].print_status = "completed"; renderUsage()',context);
+  assert.match(html,/100 g spild/);
+  assert.match(nodes.get('#usage-filter-total').textContent,/200 g.*150 g spild/);
+  nodes.get('#usage-to').value = '2026-11-12';
+  vm.runInContext('renderUsage()',context);
+  assert.match(nodes.get('#usage-timeline').innerHTML,/class="timeline-waste"[^>]*><title>[^<]*150 g.*150 g spild/);
+  vm.runInContext(`for (const entry of usageState.entries) {
+    if (entry.print_id === 3) entry.print_status = 'completed';
+  }
+  renderUsage()`,context);
+  assert.match(nodes.get('#usage-timeline').innerHTML,/class="timeline-bar"/);
+  assert.match(nodes.get('#usage-timeline').innerHTML,/150 g.*50 g spild/);
   assert.equal(vm.runInContext('summarizeUsage(usageState.entries).wasteGrams',context),50);
+  nodes.get('#usage-reset').onclick();
 });
 
 test('waste dialog reuses spool lines but submits a separate waste record only on save', async () => {
-  for (const selector of ['#print-form','#print-image-preview','#print-dialog','#waste-reason']) {
+  for (const selector of ['#print-form','#print-image-preview','#print-dialog','#waste-reason','#print-name','#print-project-open']) {
     vm.runInContext(`$(${JSON.stringify(selector)})`,context);
     const node = nodes.get(selector);
     node.reset = () => {};
@@ -569,7 +581,9 @@ test('waste dialog reuses spool lines but submits a separate waste record only o
     notify = () => {};
     request = async (url,options) => {
       wasteRequests.push({url,options});
-      if (url === '/api/prints') return [{id:44,name:'Projekt',print_date:'2026-11-12'}];
+      if (url === '/api/prints') return [{id:44,name:'Projekt',print_date:'2026-11-12'},{id:45,name:'Fejlet projekt',print_date:'2026-11-12',status:'failed'}];
+      if (url === '/api/prints/45') return {id:45,name:'Fejlet projekt',status:'failed',print_date:'2026-11-12',items:[{filament_id:81,grams:100}]};
+      if (url === '/api/files') return [];
       if (url === '/api/waste/7' && !options) return {id:7,waste_date:'2026-11-12',reason:'purge',note:'Extra',project_id:44,items:[{filament_id:81,grams:50}]};
       return {ok:true};
     };`,context);
@@ -594,7 +608,20 @@ test('waste dialog reuses spool lines but submits a separate waste record only o
     assert.equal(vm.runInContext('printAvailable(inventoryState.spools[0])',context),450);
     await nodes.get('#print-form').onsubmit({preventDefault(){}});
     assert.equal(vm.runInContext('wasteRequests.at(-1).options.method',context),'PUT');
+    await vm.runInContext('openWasteEditor()',context);
+    const projectSelect = nodes.get('#waste-project');
+    projectSelect.value = '45';
+    projectSelect.selectedOptions = [{dataset:{status:'failed'}}];
+    projectSelect.onchange();
+    assert.equal(nodes.get('#print-spool-fields').disabled,true);
+    assert.equal(nodes.get('#waste-failed-print').hidden,false);
+    const writes = vm.runInContext('wasteRequests.filter(item => item.options).length',context);
+    await nodes.get('#print-form').onsubmit({preventDefault(){}});
+    assert.equal(vm.runInContext('printDraft.printId',context),45);
+    assert.equal(vm.runInContext('wasteRequests.filter(item => item.options).length',context),writes);
+    assert.equal(nodes.get('#print-spool-fields').disabled,false);
   } finally {
+    delete nodes.get('#waste-project').selectedOptions;
     vm.runInContext('load = savedWasteLoad; request = savedWasteRequest; loadUsage = savedWasteUsage; notify = savedWasteNotify; setWasteMode(false)',context);
   }
 });

@@ -16,6 +16,9 @@ function groupUsage(entries) {
 function usageDate(entry) {
   return entry.waste_id != null ? entry.waste_date : entry.print_id != null ? entry.print_date : entry.created_at?.slice(0, 10);
 }
+export function usageWasteReason(entry) {
+  return entry.waste_id != null ? entry.waste_reason || 'other' : entry.print_status === 'failed' ? 'failed_print' : null;
+}
 function summarizeUsage(entries, year = '') {
   const selected = entries.filter(entry => !year || usageDate(entry)?.slice(0,4) === year);
   const months = new Map(), materials = new Map(), filaments = new Map(), waste = new Map();
@@ -25,7 +28,7 @@ function summarizeUsage(entries, year = '') {
   }
   const normalized = value => (value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('da');
   for (const entry of selected) {
-    const reason = entry.waste_id != null ? entry.waste_reason : entry.print_status === 'failed' ? 'failed_print' : null;
+    const reason = usageWasteReason(entry);
     if (reason) add(waste, reason, wasteReasons[reason] || t("ui.andet_spild_26668b"), entry.grams);
     const month = usageDate(entry)?.slice(0,7);
     if (month) add(months, month, month, entry.grams);
@@ -62,10 +65,12 @@ export function dailyUsageTimeline(groups, {from = '', to = ''} = {}) {
     : new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
   const totals = new Map();
   const prints = new Map();
+  const waste = new Map();
   for (const group of groups) {
     const date = usageDate(group.entry);
     if (!date) continue;
     totals.set(date, (totals.get(date) || 0) + group.grams);
+    if (usageWasteReason(group.entry)) waste.set(date, (waste.get(date) || 0) + group.grams);
     if (group.project && !group.waste) {
       if (!prints.has(date)) prints.set(date, []);
       prints.get(date).push(group);
@@ -85,7 +90,7 @@ export function dailyUsageTimeline(groups, {from = '', to = ''} = {}) {
     for (let day = 0; day < 7; day++) {
       trailingGrams += totals.get(dateAt(offset - day)) || 0;
     }
-    return {date, grams, average: trailingGrams / 7, prints: prints.get(date) || []};
+    return {date, grams, wasteGrams:waste.get(date) || 0, average: trailingGrams / 7, prints: prints.get(date) || []};
   }).filter(day => !from || day.date >= from);
 }
 function recentMonthlyUsage(entries, now = new Date()) {

@@ -1256,6 +1256,29 @@ class ApiTest(unittest.TestCase):
             }
 
         before = stocks()
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/api/waste", "POST", payload)
+        self.assertEqual(error.exception.code, 400)
+        self.assertEqual(
+            json.load(error.exception)["error_key"],
+            "api.waste.failed_print_already_counted",
+        )
+        self.assertEqual(stocks(), before)
+        self.assertEqual(
+            sum(row["grams"] for row in json.load(self.request("/api/consumption"))),
+            100,
+        )
+
+        self.request(
+            f"/api/prints/{project}",
+            "PUT",
+            {
+                "name": "Completed",
+                "print_date": "2026-11-12",
+                "status": "completed",
+                "items": [{"filament_id": first, "grams": 100}],
+            },
+        )
         for invalid in (
             dict(payload, reason="unknown"),
             dict(payload, reason=[]),
@@ -1290,7 +1313,7 @@ class ApiTest(unittest.TestCase):
         identity = lines[0]["waste_id"]
         endpoint = f"/api/waste/{identity}"
         self.assertEqual({row["waste_id"] for row in lines}, {identity})
-        self.assertEqual(lines[0]["linked_project_name"], "Failed")
+        self.assertEqual(lines[0]["linked_project_name"], "Completed")
         self.assertEqual(stocks()[first], 850)
         self.assertEqual(stocks()[second], 900)
         database.initialize()

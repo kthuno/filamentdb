@@ -3,7 +3,7 @@ import { edit, load, loadUsage } from './actions.js';
 import { $, esc, formatPrintTime, notify, number, request } from './core.js';
 import { inventoryState, usageState } from './inventory-data.js';
 import { PrintEditor } from './prints.js';
-import { dailyUsageTimeline, filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, stockInputMax, usageDate, wasteReasons } from './usage-model.js';
+import { dailyUsageTimeline, filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, stockInputMax, usageDate, usageWasteReason, wasteReasons } from './usage-model.js';
 // Single-spool consumption and grouped usage history.
 let consumptionSpoolId = null;
 function preferredSpool(records, lastId) {
@@ -75,7 +75,14 @@ function renderUsageTimeline(days, latestPrintDate) {
     const grams = index * tick;
     return `<line class="timeline-grid" x1="42" x2="${width - 10}" y1="${y(grams)}" y2="${y(grams)}"/><text x="36" y="${y(grams) + 4}" text-anchor="end">${number(grams)}</text>`;
   }).join('');
-  const bars = days.map((day, index) => `<rect class="timeline-bar" x="${x(index) - 9}" y="${y(day.grams)}" width="18" height="${baseline - y(day.grams)}" rx="3"><title>${esc(dateLabel(day))} · ${number(day.grams, 2)} g</title></rect>`).join('');
+  const bars = days.map((day, index) => {
+    const regular = day.grams - day.wasteGrams;
+    const label = `${esc(dateLabel(day))} · ${number(day.grams, 2)} g${day.wasteGrams ? ' · ' + th('usage.of_which_waste', {grams:number(day.wasteGrams, 2)}) : ''}`;
+    const bar = (className, top, bottom) => top > bottom
+      ? `<rect class="${className}" x="${x(index) - 9}" y="${y(top)}" width="18" height="${y(bottom) - y(top)}"><title>${label}</title></rect>`
+      : '';
+    return bar('timeline-bar', regular, 0) + bar('timeline-waste', day.grams, regular);
+  }).join('');
   const dates = days.map((day, index) => {
     if (index % 5 !== 0 && !(index === days.length - 1 && index % 5 >= 3)) return '';
     return `<text x="${x(index)}" y="225" text-anchor="middle">${esc(dateLabel(day))}</text>`;
@@ -83,7 +90,7 @@ function renderUsageTimeline(days, latestPrintDate) {
   const positions = days.map((day, index) => `${x(index)},${y(day.average)}`).join(' ');
   const points = days.map((day, index) => day.prints.map(({entry, grams, items}, pointIndex) => {
     const materials = [...new Set(items.map(item => item.material).filter(Boolean))].join(', ');
-    const label = [entry.project_name, dateLabel(day), `${number(grams, 2)} g`, materials].filter(Boolean).join(' · ');
+    const label = [entry.project_name, dateLabel(day), entry.print_status === 'failed' ? t('usage.waste_amount', {grams:number(grams, 2)}) : `${number(grams, 2)} g`, materials].filter(Boolean).join(' · ');
     const offset = day.prints.length === 1 ? 0 : (pointIndex / (day.prints.length - 1) - 0.5) * 18;
     const cx = x(index) + offset;
     const cy = y(grams);
@@ -97,7 +104,7 @@ function renderUsageTimeline(days, latestPrintDate) {
   const notice = noPoints ? `<div class="timeline-notice"><span>${th('usage.timeline_no_prints')}</span>${latestPrintDate ? ` <button type="button" data-timeline-latest-print="${esc(latestPrintDate)}">${th('usage.timeline_latest_print')}</button>` : ''}</div>` : '';
   chart.innerHTML = `<p class="timeline-range">${range}</p>
     <div class="timeline-frame">${notice}<div class="timeline-scroll" tabindex="0" role="region" aria-label="${th('usage.timeline_title')}">${plot}</div></div>
-    <ul class="timeline-legend"><li class="timeline-legend-bar">${th('usage.timeline_daily')}</li><li class="timeline-legend-point">${th('usage.timeline_print')}</li><li class="timeline-legend-line">${th('usage.timeline_average')}</li></ul>`;
+    <ul class="timeline-legend"><li class="timeline-legend-bar">${th('usage.timeline_daily')}</li><li class="timeline-legend-waste">${th('usage.timeline_waste')}</li><li class="timeline-legend-point">${th('usage.timeline_print')}</li><li class="timeline-legend-line">${th('usage.timeline_average')}</li></ul>`;
   const scroller = chart.querySelector?.('.timeline-scroll');
   const latest = scroller?.querySelector('.timeline-marker:last-of-type');
   if (latest) {
@@ -146,12 +153,14 @@ function renderUsageHistory() {
   renderUsageTimeline(dailyUsageTimeline(groups, filters), latestPrintDate);
   const total = groups.reduce((sum,group) => sum+group.grams,0);
   $('#usage-total').textContent = t("ui.kg_registreret_registreringer_031506", {p0: number(total / 1000, 3), p1: groups.length});
+  const wasteTotal = groups.reduce((sum, group) => sum + (usageWasteReason(group.entry) ? group.grams : 0), 0);
   $('#usage-filter-total').textContent = filters.from && filters.to && filters.from > filters.to ? t("ui.fra_dato_skal_vaere_foer_eller_lig_med_til_dato_1fdd75") : t("ui.af_registreringer_g_i_resultatet_e67fc2", {p0: groups.length, p1: groupUsage(usageState.entries).length, p2: number(total)});
+  if (wasteTotal) $('#usage-filter-total').textContent += ' · ' + t('usage.of_which_waste', {grams:number(wasteTotal, 2)});
   $('#usage-list').innerHTML = groups.length ? groups.map(group => {
     const entry = group.entry;
     if (group.waste) return `<article class="usage-record"><div><strong>${th("ui.spild_60336a", {p0: esc(wasteReasons[entry.waste_reason] || t("ui.andet_spild_26668b"))})}</strong><time>${th("ui.spoler_1b49fc", {p1: esc(entry.waste_date), p2: group.items.length})}</time>${entry.linked_project_name ? `<p>${th("ui.print_380d8b", {p0: esc(entry.linked_project_name)})}</p>` : ''}<p>${esc(entry.waste_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${group.items.map(item => `<p>${esc(item.name)} · ${esc(item.material)}: <b>${number(item.grams)} g</b></p>`).join('')}</details></div><div class="usage-record-action"><b>${number(group.grams)} g</b><button data-edit-waste="${entry.waste_id}">${th("ui.rediger_spild_89ed48")}</button><button class="danger" data-delete-waste="${entry.waste_id}">${th("ui.slet_spild_106f4b")}</button></div></article>`;
     if (!group.project) return `<article class="usage-record"><div><strong>${esc(entry.name)} · ${esc(entry.material)}</strong><small>${esc(entry.manufacturer)} · ${esc(entry.color || '')}</small><time>${esc(new Date(entry.created_at.replace(' ', 'T') + 'Z').toLocaleString(getLocale()))}</time><p>${esc(entry.note)}</p></div><div class="usage-record-action"><b>${number(entry.grams)} g</b><button data-delete-usage="${entry.id}" class="danger">${th("ui.slet_forbrug_bebf35")}</button></div></article>`;
-    return `<article class="usage-record" data-edit-print="${entry.print_id}" tabindex="0" aria-label="${th("ui.rediger_print_584172", {p1: esc(entry.project_name)})}"><div>${entry.has_image ? `<a href="/api/prints/${entry.print_id}/image" target="_blank" rel="noopener"><img class="print-thumbnail" src="/api/prints/${entry.print_id}/image" alt="${th("ui.billede_af_e72c4a", {p2: esc(entry.project_name)})}" loading="lazy"></a>` : ''}<strong>${esc(entry.project_name)}</strong><span class="print-status ${entry.print_status === 'failed' ? 'failed' : entry.print_status === 'in_progress' ? 'in-progress' : entry.print_status === 'pending' ? 'pending' : 'completed'}">${entry.print_status === 'failed' ? th("ui.fejlet_2c98b9") : entry.print_status === 'in_progress' ? th("ui.igangvaerende_11ccd3") : entry.print_status === 'pending' ? th("ui.afventer_ecd979") : th("ui.gennemfoert_183bb5")}</span><time>${th("ui.spoler_printtid_9f27e0", {p6: esc(entry.print_date), p7: group.items.length, p8: esc(formatPrintTime(entry.duration_minutes))})}</time><p>${esc(entry.project_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${group.items.map(item => `<p>${esc(item.name)} · ${esc(item.material)} · ${esc(item.color || '')}: <b>${number(item.grams)} g</b></p>`).join('')}</details></div><div class="usage-record-action"><b>${number(group.grams)} g</b><button data-delete-print="${entry.print_id}" class="danger">${th("ui.slet_print_f7524c")}</button></div></article>`;
+    return `<article class="usage-record" data-edit-print="${entry.print_id}" tabindex="0" aria-label="${th("ui.rediger_print_584172", {p1: esc(entry.project_name)})}"><div class="usage-print-content">${entry.has_image ? `<a href="/api/prints/${entry.print_id}/image" target="_blank" rel="noopener"><img class="print-thumbnail" src="/api/prints/${entry.print_id}/image" alt="${th("ui.billede_af_e72c4a", {p2: esc(entry.project_name)})}" loading="lazy"></a>` : ''}<div class="usage-print-text"><strong>${esc(entry.project_name)}</strong><span class="print-status ${entry.print_status === 'failed' ? 'failed' : entry.print_status === 'in_progress' ? 'in-progress' : entry.print_status === 'pending' ? 'pending' : 'completed'}">${entry.print_status === 'failed' ? th("ui.fejlet_2c98b9") : entry.print_status === 'in_progress' ? th("ui.igangvaerende_11ccd3") : entry.print_status === 'pending' ? th("ui.afventer_ecd979") : th("ui.gennemfoert_183bb5")}</span><time>${th("ui.spoler_printtid_9f27e0", {p6: esc(entry.print_date), p7: group.items.length, p8: esc(formatPrintTime(entry.duration_minutes))})}</time><p>${esc(entry.project_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${group.items.map(item => `<p>${esc(item.name)} · ${esc(item.material)} · ${esc(item.color || '')}: <b>${number(item.grams)} g</b></p>`).join('')}</details></div></div><div class="usage-record-action"><b class="${entry.print_status === 'failed' ? 'usage-waste-amount' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(group.grams, 2)}) : `${number(group.grams)} g`}</b><button data-delete-print="${entry.print_id}" class="danger">${th("ui.slet_print_f7524c")}</button></div></article>`;
   }).join('') : `<p>${usageState.entries.length ? th("ui.ingen_registreringer_matcher_filtrene_c0779f") : th("ui.intet_materialeforbrug_registreret_endnu_ba09d7")}</p>`;
 }
 

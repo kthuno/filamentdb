@@ -26,13 +26,18 @@ def register_waste(conn, payload, identity=None):
     if not isinstance(note, str) or len(note) > 5000:
         raise ValueError("Noten må højst være 5000 tegn.")
     project_id = payload.get("project_id")
-    if project_id is not None and (
-        type(project_id) is not int
-        or not conn.execute(
-            "SELECT id FROM prints WHERE id=?", (project_id,)
-        ).fetchone()
-    ):
-        raise ValueError("Vælg et eksisterende print eller ingen tilknytning.")
+    if project_id is not None:
+        printing = (
+            conn.execute(
+                "SELECT status FROM prints WHERE id=?", (project_id,)
+            ).fetchone()
+            if type(project_id) is int
+            else None
+        )
+        if printing is None:
+            raise ValueError("Vælg et eksisterende print eller ingen tilknytning.")
+        if printing["status"] == "failed":
+            raise ValueError("Det fejlede prints forbrug tæller allerede som spild.")
     previous = {}
     if identity is None:
         identity = conn.execute(
