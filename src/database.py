@@ -6,7 +6,7 @@ import sqlite3
 import uuid
 from contextlib import closing, contextmanager, nullcontext
 
-from .archive_links import backfill_print_archive_links
+from .archive_links import backfill_print_archive_links, backfill_print_archive_plates
 from .config import DB
 from .knowledge import initialize as initialize_knowledge
 from .label_templates import initialize as initialize_label_templates
@@ -331,7 +331,12 @@ def initialize():
         conn.execute(
             "CREATE INDEX IF NOT EXISTS print_archive_file ON prints(archive_file_id)"
         )
+        if "archive_plate_id" not in {
+            row["name"] for row in conn.execute("PRAGMA table_info(prints)")
+        }:
+            conn.execute("ALTER TABLE prints ADD COLUMN archive_plate_id TEXT")
         backfill_print_archive_links(conn)
+        backfill_print_archive_plates(conn)
         conn.execute("""CREATE TABLE IF NOT EXISTS shopping_wishes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
             grams REAL, product_url TEXT NOT NULL, note TEXT NOT NULL)""")

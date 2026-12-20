@@ -1963,7 +1963,7 @@ class MigrationTest(unittest.TestCase):
                         dict(
                             conn.execute("SELECT * FROM prints WHERE id=1").fetchone()
                         ),
-                        {**before, "archive_file_id": None},
+                        {**before, "archive_file_id": None, "archive_plate_id": None},
                     )
                     identity = conn.execute(
                         "INSERT INTO prints (name,print_date,status) VALUES ('Ny','2026-11-12','in_progress')"

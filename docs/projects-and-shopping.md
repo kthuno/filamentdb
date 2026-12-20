@@ -32,7 +32,7 @@ API: `GET/POST /api/build-plates` and `PUT/DELETE /api/build-plates/{id}` with `
 
 ## Filament requirements and shopping list
 
-**Upcoming projects** shows combined requirements and a shopping list. Open **View / edit** and select a filament product for each line. Without filament lines, select one product for the total estimate. Choices are saved per selected plate without reserving or deducting filament.
+**Upcoming projects** shows combined requirements and a shopping list. Open **View / edit** and use the graphical filament picker on each line. Search by product name, material, color, or product ID. Without filament lines, select one product for the total estimate. Choices are saved per selected plate without reserving or deducting filament.
 
 Products match by name, manufacturer, material type, product ID/link, color, transparency, diameter, roll size, and purchase format, like inventory card grouping. Remaining weight is summed across all current rolls in each group, independently of inventory filters and locations. Archived rolls do not contribute. Choices remain as snapshots even if the last roll is deleted; reselect a product if its inventory details change.
 

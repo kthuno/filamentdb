@@ -3,7 +3,7 @@
 import os
 import sqlite3
 
-from .archive_links import backfill_print_archive_links
+from .archive_links import backfill_print_archive_links, backfill_print_archive_plates
 
 
 class Connection:
@@ -267,7 +267,10 @@ def initialize(conn):
         conn.execute(
             "ALTER TABLE prints ADD COLUMN archive_file_id BIGINT NULL, ADD INDEX print_archive_file (archive_file_id)"
         )
+    if not conn.execute("SHOW COLUMNS FROM prints LIKE 'archive_plate_id'").fetchone():
+        conn.execute("ALTER TABLE prints ADD COLUMN archive_plate_id VARCHAR(500) NULL")
     backfill_print_archive_links(conn)
+    backfill_print_archive_plates(conn)
     conn.commit()
 
 

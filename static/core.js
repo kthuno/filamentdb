@@ -24,4 +24,8 @@ export function spoolIllustration(spool) {
   return `<span class="usage-spool-icon${transparent ? ' is-transparent' : ''}" style="--spool-color:${color}" aria-hidden="true"><span></span></span>`;
 }
 
+export function spoolOptionContent(spool, details) {
+  return `${spoolIllustration(spool)}<span class="print-spool-copy"><strong>${esc(spool.name)}</strong><small>${esc(details)}</small></span>`;
+}
+
 export { $, compareLocationNames, compareLocations, esc, formatPrintTime, notify, number, productLink, purchaseLabel, request };

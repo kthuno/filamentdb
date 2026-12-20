@@ -232,6 +232,41 @@ class FileArchiveTest(unittest.TestCase):
                 1000,
             )
 
+    def test_print_plate_follows_project_and_can_be_changed_manually(self):
+        first = self.thumbnail_png((255, 0, 0))
+        second = self.thumbnail_png((0, 255, 0))
+        self.content = package(
+            extra={"Metadata/plate_1.png": first, "Metadata/plate_2.png": second}
+        )
+        draft, _spool, payload = self.print_fixture()
+        source = draft["archive_file_id"]
+        self.request(
+            "/api/projects", "POST", self.project_payload(draft, plate_index=1)
+        )
+        project = json.load(self.request("/api/projects"))[0]["id"]
+        self.request("/api/prints", "POST", {**payload, "planned_project_id": project})
+        printing = json.load(self.request("/api/prints"))[0]["id"]
+        path = f"/api/prints/{printing}"
+        self.assertEqual(self.request(path + "/image").read(), second)
+
+        with database.connect() as conn:
+            conn.execute(
+                "UPDATE prints SET archive_plate_id=NULL WHERE id=?", (printing,)
+            )
+            conn.execute("DELETE FROM migrations WHERE name='print_archive_plates'")
+        database.initialize()
+        self.assertEqual(json.load(self.request(path))["archive_plate_id"], "2")
+        self.request(f"/api/projects/{project}", "DELETE")
+        self.request(path, "PUT", payload)
+        self.assertEqual(self.request(path + "/image").read(), second)
+        self.rejected(path, "PUT", {**payload, "archive_plate_id": "unknown"})
+        self.request(path, "PUT", {**payload, "archive_plate_id": "1"})
+        database.initialize()
+        self.assertEqual(self.request(path + "/image").read(), first)
+
+        self.request(f"/api/files/{source}", "DELETE")
+        self.assertIsNone(json.load(self.request(path))["archive_plate_id"])
+
     def test_file_reference_validation_is_atomic(self):
         draft, spool, payload = self.print_fixture()
         self.request("/api/projects", "POST", self.project_payload(draft))

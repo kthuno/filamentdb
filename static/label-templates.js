@@ -1,5 +1,6 @@
 import { PRINT_PRESETS } from './printer-definitions.js';
 import { DESIGN_LIMIT, validateDesign, spoolDesign } from './label-design.js';
+import { BAMBU_LOGO_IMAGE } from './label-style.js';
 import { PrinterError } from './printer-transport.js';
 
 export const TEMPLATE_VARIABLES=Object.freeze(['spoolid','spoolnumber','filamentname','filamenttype','manufacturer','filamentcolor','filamentcolorrgb','filamentcolorname','productid','producturl','diameter','weight','remainingweight','location','activeslot','notes','nozzletemperature','bedtemperature','flowratio','drying','qrurl','labelwidth','labelheight','appversion']);
@@ -69,6 +70,12 @@ export function importLabelTemplate(json,size) {
     if(templateSize(template)!==size)throw templateError('template_size_mismatch');
     if(template.isTemplate!=null && typeof template.isTemplate!=='boolean')throw templateError('template_invalid');
     checkTemplateTokens(template);
+    const svgPrefix='data:image/svg+xml;base64,';
+    for(const element of template.elements) {
+      // Normalize only the byte-identical built-in logo from Phomymo exports.
+      if(element?.type==='image' && typeof element.imageData==='string' && element.imageData.startsWith(svgPrefix)
+        && element.imageData===svgPrefix+btoa(decodeURIComponent(BAMBU_LOGO_IMAGE.split(',')[1])))element.imageData=BAMBU_LOGO_IMAGE;
+    }
     instantiateLabelTemplate(template,{id:42,name:'Example spool',material:'PLA Matte',manufacturer:'Example',color:'Blue',color_hex:'#0000FF',diameter:1.75,weight:1000,remaining:500},'https://filament.example/#spool/example',{nozzle:'190–230°C',bed:'55–65°C',flow:'0.98',drying:'50°C/8h'});
     return template;
   }catch(error){throw error instanceof PrinterError?error:templateError('template_invalid');}
