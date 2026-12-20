@@ -1,6 +1,6 @@
 import { t, th } from './i18n.js';
 import { loadFileArchive } from './actions.js';
-import { $, esc, formatPrintTime, notify, number, productLink, purchaseLabel, request } from './core.js';
+import { $, esc, formatPrintTime, notify, number, productLink, purchaseLabel, request, spoolOptionContent } from './core.js';
 import { PrintEditor } from './prints.js';
 // Upcoming projects are estimates only. Inventory changes exclusively via the print form.
 let buildPlates = [];
@@ -58,10 +58,28 @@ function renderProjectPlate() {
   $('#project-grams').value = plate.estimated_grams ?? '';
   $('#project-quantity').value = plate.quantity ?? 1;
   renderProjectQuantityTotal();
+  $('#project-summary-plate').textContent = plate.name;
   $('#project-preview').hidden = !plate.thumbnail;
   if (plate.thumbnail) $('#project-preview').src = plate.thumbnail; else $('#project-preview').removeAttribute('src');
   const used = plate.filaments.length ? plate.filaments.map(line => `<li>${th("ui.filament_9c34d4", {p0: esc(line.id), p1: esc(line.type), p2: esc(line.color)})}<input type="number" min="0" max="1000000" step="any" data-project-filament="${esc(line.id)}" aria-label="${th("ui.estimeret_gram_for_filament_60141b", {p4: esc(line.id)})}" value="${line.grams ?? ''}"> g</li>`).join('') : `<li>${th("ui.intet_beregnet_forbrug_pr_filament_spoler_og_gra_cae243")}</li>`;
-  $('#project-details').innerHTML = `<p>${th("ui.laghoejde_mm_fyld_licens_64a4e7", {p0: esc(projectDraft.layer_height || t("ui.ikke_angivet_898bb9")), p1: esc(projectDraft.infill || t("ui.ikke_angivet_898bb9")), p2: esc(projectDraft.license || t("ui.ikke_angivet_898bb9"))})}</p><h3>${th("ui.forbrug_pr_filament_printplade_f2de5e")}</h3><ul>${used}</ul>${projectProductSelectors(plate)}<h3>${th("ui.objekter_5679c1")}</h3><p>${esc(plate.objects.filter(Boolean).join(', ') || t("ui.ikke_angivet_898bb9"))}</p><details><summary>${th("ui.konfigurerede_filamenter_i_filen_ikke_noedvendig_3d0f50")}</summary><ul>${projectDraft.configured_filaments.map(line => `<li>${esc(line.id)} · ${esc(line.profile || line.type)} · ${esc(line.color)}</li>`).join('') || `<li>${th("ui.ikke_angivet_898bb9")}</li>`}</ul></details>`;
+  const settings = th("ui.laghoejde_mm_fyld_licens_64a4e7", {
+    p0: esc(projectDraft.layer_height || t("ui.ikke_angivet_898bb9")),
+    p1: esc(projectDraft.infill || t("ui.ikke_angivet_898bb9")),
+    p2: esc(projectDraft.license || t("ui.ikke_angivet_898bb9")),
+  });
+  const configured = projectDraft.configured_filaments.map(line =>
+    `<li>${esc(line.id)} · ${esc(line.profile || line.type)} · ${esc(line.color)}</li>`
+  ).join('') || `<li>${th("ui.ikke_angivet_898bb9")}</li>`;
+  $('#project-details').innerHTML = `
+    <h4>${th("ui.forbrug_pr_filament_printplade_f2de5e")}</h4>
+    <ul class="project-filament-estimates">${used}</ul>
+    ${projectProductSelectors(plate)}
+    <details class="project-file-metadata">
+      <summary>${th("ui.metadata_fra_filen_e1d95b")}</summary>
+      <p>${settings}</p>
+      <p><strong>${th("ui.objekter_5679c1")}</strong> · ${esc(plate.objects.filter(Boolean).join(', ') || t("ui.ikke_angivet_898bb9"))}</p>
+      <details><summary>${th("ui.konfigurerede_filamenter_i_filen_ikke_noedvendig_3d0f50")}</summary><ul>${configured}</ul></details>
+    </details>`;
 }
 function renderProjectQuantityTotal() {
   const plate = activeProjectPlate();
@@ -79,7 +97,6 @@ function rememberProjectPlate() {
   plate.estimated_grams = $('#project-grams').value === '' ? null : Number($('#project-grams').value);
   plate.quantity = Number($('#project-quantity').value);
   renderProjectQuantityTotal();
-  rememberProjectProducts(plate);
   for (const input of document.querySelectorAll('[data-project-filament]')) {
     const line = plate.filaments.find(line => line.id === input.dataset.projectFilament);
     if (line) line.grams = input.value === '' ? null : Number(input.value);
@@ -117,7 +134,6 @@ async function startPlannedProject(project) {
 // Product snapshots keep planned demand identifiable even after the last spool is gone.
 const planningProductFields = ['name','manufacturer','material','product_id','product_url','color','color_hex','transparency','diameter','weight','purchase_format'];
 const planningKey = product => JSON.stringify(planningProductFields.map(field => product[field]));
-const planningLabel = product => t("ui.g_mm_727e28", {p0: product.manufacturer, p1: product.name, p2: product.material, p3: product.color || t("ui.farve_ikke_angivet_1d8da0"), p4: product.product_id ? ` · ${product.product_id}` : '', p5: number(product.weight), p6: purchaseLabel(product.purchase_format), p7: number(product.diameter)});
 let planning = {products:[],needs:[],unresolved:[],wishes:[],estimate_warnings:[]};
 let projectProductOptions = [];
 async function loadPlanning() {
@@ -130,12 +146,49 @@ function projectProductSelectors(plate) {
   for (const product of choices) {
     if (product && !projectProductOptions.some(item => planningKey(item) === planningKey(product))) projectProductOptions.push(product);
   }
-  return `<h3>${th("ui.vaelg_filament_0786ce")}</h3>${(plate.filaments.length ? plate.filaments : [{}]).map((line,index) => `<label class="planning-product">${plate.filaments.length ? th("ui.filament_9bbf19", {p0: esc(line.id)}) : th("ui.samlet_forbrug_e7ba89")}<select data-project-product="${index}"><option value="">${th("ui.produkt_ikke_valgt_fdcec8")}</option>${projectProductOptions.map((product,option) => `<option value="${option}"${choices[index] && planningKey(choices[index]) === planningKey(product) ? ' selected' : ''}>${esc(planningLabel(product))}</option>`).join('')}</select></label>`).join('')}`;
+  const lines = plate.filaments.length ? plate.filaments : [{}];
+  return `<h4>${th("ui.vaelg_filament_0786ce")}</h4>
+    ${lines.map((line,index) => `<div class="planning-product">
+      <span id="project-product-label-${index}">${plate.filaments.length ? th("ui.filament_9bbf19", {p0: esc(line.id)}) : th("ui.samlet_forbrug_e7ba89")}</span>
+      <button type="button" class="print-spool-option" data-project-product="${index}" aria-controls="project-product-picker" aria-expanded="false" aria-labelledby="project-product-label-${index} project-product-value-${index}">
+        <span class="project-product-value" id="project-product-value-${index}">${projectProductContent(choices[index])}</span>
+      </button></div>`).join('')}
+    <section id="project-product-picker" class="spool-picker-panel" aria-labelledby="project-product-title" hidden>
+      <div class="print-picker-header"><h3 id="project-product-title">${th("ui.vaelg_filament_0786ce")}</h3><button type="button" id="project-product-cancel">${th("ui.annuller_e5bb5e")}</button></div>
+      <label class="spool-picker">${th("ui.soeg_efter_navn_produkt_id_farve_5705a3")}<input type="search" id="project-product-search"></label>
+      <div id="project-product-options" class="spool-picker-options"></div>
+    </section>`;
 }
-function rememberProjectProducts(plate) {
-  const selects = document.querySelectorAll('[data-project-product]');
-  if (!selects.length) return;
-  plate.material_choices = Array.from(selects,select => select.value === '' ? null : projectProductOptions[Number(select.value)] || null);
+function projectProductDetails(product) {
+  return [
+    product.manufacturer, product.material, product.color || t("ui.farve_ikke_angivet_1d8da0"),
+    product.product_id, t("ui.g_mm_0ecead", {
+      p0:number(product.weight), p1:purchaseLabel(product.purchase_format), p2:number(product.diameter), p3:'',
+    }),
+  ].filter(Boolean).join(' · ');
+}
+function projectProductContent(product) {
+  return product ? spoolOptionContent(product, projectProductDetails(product)) : th("ui.produkt_ikke_valgt_fdcec8");
+}
+function renderProjectProductOptions() {
+  const index = Number($('#project-product-picker').dataset.line);
+  const selected = activeProjectPlate().material_choices?.[index];
+  const query = $('#project-product-search').value.trim().toLocaleLowerCase();
+  const options = projectProductOptions.map((product, option) => {
+    const searchable = `${product.name} ${projectProductDetails(product)}`.toLocaleLowerCase();
+    if (!searchable.includes(query)) return '';
+    return `<button type="button" class="print-spool-option" data-pick-project-product="${option}" aria-pressed="${Boolean(selected && planningKey(selected) === planningKey(product))}">${projectProductContent(product)}</button>`;
+  }).join('');
+  $('#project-product-options').innerHTML = `<button type="button" class="print-spool-option" data-pick-project-product="" aria-pressed="${!selected}">${projectProductContent(null)}</button>`
+    + (options || `<p role="status">${th("projects.no_matching_filament")}</p>`);
+}
+function closeProjectProductPicker() {
+  const picker = $('#project-product-picker');
+  if (picker.hidden) return;
+  picker.hidden = true;
+  const trigger = $(`[data-project-product="${picker.dataset.line}"]`);
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.focus();
 }
 function projectDemandSummary(project) {
   if (project.print_id != null) return '';
@@ -197,6 +250,40 @@ function initProjects() {
     finally { remove.disabled = false; }
   };
   $('#project-plate').onchange = renderProjectPlate;
+  $('#project-details').onclick = event => {
+    const trigger = event.target.closest('[data-project-product]');
+    const picker = $('#project-product-picker');
+    if (trigger) {
+      closeProjectProductPicker();
+      picker.dataset.line = trigger.dataset.projectProduct;
+      picker.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      const search = $('#project-product-search');
+      search.value = '';
+      search.oninput = renderProjectProductOptions;
+      renderProjectProductOptions();
+      search.focus();
+      return;
+    }
+    const option = event.target.closest('[data-pick-project-product]');
+    if (option) {
+      const index = Number(picker.dataset.line);
+      const value = option.dataset.pickProjectProduct;
+      const product = value === '' ? null : projectProductOptions[Number(value)];
+      const plate = activeProjectPlate();
+      plate.material_choices ??= [];
+      plate.material_choices[index] = product;
+      $(`#project-product-value-${index}`).innerHTML = projectProductContent(product);
+      closeProjectProductPicker();
+    } else if (event.target.closest('#project-product-cancel')) closeProjectProductPicker();
+  };
+  $('#project-details').onkeydown = event => {
+    if (event.key === 'Enter' && event.target === $('#project-product-search')) event.preventDefault();
+    if (event.key !== 'Escape' || $('#project-product-picker').hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeProjectProductPicker();
+  };
   $('#project-archive-link').onclick = async event => {
     event.preventDefault();
     if (projectBusy || !projectDraft?.archive_file_id) return;

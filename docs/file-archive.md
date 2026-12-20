@@ -36,15 +36,15 @@ Projects accept optional `archive_file_id`; the file must exist and match the me
 
 Cards show a thumbnail extracted from original 3MF metadata. In file details, the image follows the selected plate. Without a thumbnail, a file icon and explanatory message are shown. Images load on demand through `GET /api/files/{id}/image` with an optional `plate` parameter, using the existing limited reader without disk extraction, external calls, or new database fields. Existing archived files are supported too.
 
-Linked prints show images from the original file: history uses the first available thumbnail, while the print dialog shows every plate with an image. Custom image upload/paste fields are hidden while a file is selected. Missing file images do not fall back to an older print image. A previously saved custom image remains stored and can appear again after removing the file link.
+Linked prints show images from the original file: the selected plate supplies the thumbnail in print history and the print dialog. With automatic selection, history uses the first available thumbnail and the dialog shows all available plate images. Custom image upload/paste fields are hidden while a file is selected. Missing file images do not fall back to an older print image. A previously saved custom image remains stored and can appear again after removing the file link.
 
 ## Print history per file
 
 Cards show print-record count and latest print date. Open a file to see print names, dates, and statuses; click a print to open it. Pending and failed prints also count and show their statuses.
 
-Prints from upcoming projects inherit their original file link. Manual prints can select **File from archive** in the print dialog, including during later edits. **Print again** copies the link. The link belongs directly to the print and survives project deletion. Deleting an original clears only file links; prints, consumption, and other project metadata remain. Deleting an incorrect print removes it from the file's count and restores inventory atomically.
+Prints started from upcoming projects inherit the original file and selected plate. In the print dialog, use **File from archive** and **Print plate** to set both manually, including when editing an existing print. **Print again** copies both selections. The print keeps these selections after project deletion. Deleting an original clears only file links; prints, consumption, and other project metadata remain. Deleting an incorrect print removes it from the file's count and restores inventory atomically.
 
-SQLite and MySQL migrate automatically with optional `prints.archive_file_id` and an index. A one-time migration transfers source files from surviving project links. If a project was already deleted before upgrading, the app does not guess the original; select it manually on the print. No new grants, external services, or host settings are required.
+SQLite and MySQL migrate automatically with optional `prints.archive_file_id` and an index. The optional `prints.archive_plate_id` stores the selected plate. One-time migrations recover file links and transfer the plate where exactly one surviving project links the print to the same original file and the plate still exists in that file. If a project was already deleted before upgrading, the app does not guess the original; select it manually on the print. No new grants, external services, or host settings are required.
 
 ## See also
 

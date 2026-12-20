@@ -168,6 +168,7 @@ def delete_file(conn, identity, deleted):
         "UPDATE projects SET archive_file_id=NULL WHERE archive_file_id=?", (identity,)
     )
     conn.execute(
-        "UPDATE prints SET archive_file_id=NULL WHERE archive_file_id=?", (identity,)
+        "UPDATE prints SET archive_file_id=NULL, archive_plate_id=NULL WHERE archive_file_id=?",
+        (identity,),
     )
     conn.execute("DELETE FROM archive_files WHERE id=?", (identity,))

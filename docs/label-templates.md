@@ -33,7 +33,7 @@ The M220 is nominally 203 DPI. Width and height are not interchangeable.
    template. **Save design in browser** saves only this spool and size.
 
 JSON import/export remains available on the size cards for backup and external
-editing. The supported sizes remain fixed while a designer is open. The
+editing. The bundled Bambu Lab logo can also be imported from a Phomymo export that stores the identical SVG as base64. The supported sizes remain fixed while a designer is open. The
 advanced numeric inspector remains available in the print dialog, but the
 canvas is the default editing interface. Designer controls retain upstream
 English vendor strings; host controls use the selected Filament DB language.

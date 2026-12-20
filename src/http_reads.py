@@ -332,12 +332,14 @@ class ReadRoutes:
         ):
             with closing(connect()) as conn:
                 row = conn.execute(
-                    "SELECT image,archive_file_id FROM prints WHERE id=?",
+                    "SELECT image,archive_file_id,archive_plate_id FROM prints WHERE id=?",
                     (int(parts[2]),),
                 ).fetchone()
             if row and row["archive_file_id"] is not None:
                 target = f"/api/files/{row['archive_file_id']}/image"
-                plate = parse_qs(urlparse(self.path).query).get("plate", [None])[0]
+                plate = parse_qs(urlparse(self.path).query).get(
+                    "plate", [row["archive_plate_id"]]
+                )[0]
                 if plate is not None:
                     target += "?plate=" + quote(plate, safe="")
                 return self.respond(302, b"", headers={"Location": target})

@@ -1,6 +1,6 @@
 import { t, th, getLocale } from './i18n.js';
 import { load, loadProjects, loadUsage, offerCompletedProjectDeletion } from './actions.js';
-import { $, esc, formatPrintTime, notify, number, productLink, request, spoolIllustration } from './core.js';
+import { $, esc, formatPrintTime, notify, number, productLink, request, spoolIllustration, spoolOptionContent } from './core.js';
 import { inventoryState } from './inventory-data.js';
 import { stockInputMax } from './usage-model.js';
 // Print and waste share one draft owner. Other features use PrintEditor.
@@ -26,8 +26,7 @@ function renderPrintCandidates() {
   })), printDraft.items, $('#print-search').value);
   $('#print-spool').innerHTML = candidates.map(spool => `
     <button class="print-spool-option" type="button" data-pick-print-spool="${spool.id}">
-      ${spoolIllustration(spool)}
-      <span class="print-spool-copy"><strong>${esc(spool.name)}</strong><small>${esc(printSpoolDetails(spool))}</small></span>
+      ${spoolOptionContent(spool, printSpoolDetails(spool))}
       <span class="print-spool-stock">${th('print_editor.available', {grams:number(spool.remaining)})}</span>
     </button>`).join('') || `<p>${th('ui.ingen_spoler_matcher_8d4dc9')}</p>`;
 }
@@ -209,17 +208,23 @@ async function openPrintEditor(id = null, repeat = false) {
   if (repeat) $('#print-error').textContent = t("ui.ny_registrering_kontroller_dato_spoler_og_gramfo_af47a7");
   updatePrintProjectLink();
   renderPrintItems(); if (!$('#print-dialog').open) $('#print-dialog').showModal(); $('#print-name').focus();
-  await renderPrintArchiveImages();
+  await renderPrintArchiveImages(printing?.archive_plate_id);
 }
 
 let archiveImageVersion = 0;
-async function renderPrintArchiveImages() {
+async function renderPrintArchiveImages(selectedPlate = null) {
   const version = ++archiveImageVersion;
   const source = $('#print-archive-file').value;
   const linked = !printDraft.wasteMode && Boolean(source);
   $('#print-image-field').hidden = printDraft.wasteMode || linked;
   $('#print-image').disabled = printDraft.wasteMode || linked;
   $('#print-archive-images').hidden = !linked;
+  const picker = $('#print-archive-plate');
+  const automatic = `<option value="">${th("prints.archive_plate_automatic")}</option>`;
+  picker.innerHTML = automatic + (selectedPlate == null ? '' : `<option value="${esc(selectedPlate)}">${esc(selectedPlate)}</option>`);
+  picker.value = selectedPlate ?? '';
+  picker.disabled = true;
+  picker.onchange = null;
   $('#print-archive-gallery').innerHTML = '';
   $('#print-archive-images-status').textContent = '';
   if (!linked) return;
@@ -230,9 +235,21 @@ async function renderPrintArchiveImages() {
   try {
     const file = await request(`/api/files/${Number(source)}/preview`);
     if (version !== archiveImageVersion || source !== $('#print-archive-file').value) return;
-    const plates = file.plates.filter(plate => /^data:image\/(png|jpeg);base64,/.test(plate.thumbnail || ''));
-    $('#print-archive-gallery').innerHTML = plates.map(plate => `<figure><img src="${esc(plate.thumbnail)}" alt="${th("ui.billede_fra_5f827a", {p1: esc(plate.name)})}"><figcaption>${esc(plate.name)}</figcaption></figure>`).join('');
-    $('#print-archive-images-status').textContent = plates.length ? t("ui.billeder_fra_den_tilknyttede_originalfil_060aa4") : t("ui.den_tilknyttede_3mf_fil_har_ingen_billeder_8684be");
+    picker.innerHTML = automatic + file.plates.map(plate =>
+      `<option value="${esc(plate.id)}">${esc(plate.name)} (${esc(plate.id)})</option>`
+    ).join('');
+    picker.value = selectedPlate ?? '';
+    picker.disabled = $('#print-archive-file').disabled;
+    picker.onchange = () => {
+      const plates = file.plates.filter(plate =>
+        (!picker.value || plate.id === picker.value) && /^data:image\/(png|jpeg);base64,/.test(plate.thumbnail || '')
+      );
+      $('#print-archive-gallery').innerHTML = plates.map(plate => `<figure><img src="${esc(plate.thumbnail)}" alt="${th("ui.billede_fra_5f827a", {p1: esc(plate.name)})}"><figcaption>${esc(plate.name)}</figcaption></figure>`).join('');
+      $('#print-archive-images-status').textContent = plates.length ? '' : picker.value
+        ? t("ui.intet_billede_i_3mf_filen_til_denne_printplade_9b380d")
+        : t("ui.den_tilknyttede_3mf_fil_har_ingen_billeder_8684be");
+    };
+    picker.onchange();
   } catch(error) {
     if (version === archiveImageVersion) $('#print-archive-images-status').textContent = t("ui.billederne_fra_filen_kunne_ikke_hentes_952188")+error.message;
   }
@@ -240,7 +257,7 @@ async function renderPrintArchiveImages() {
 
 function initPrints() {
   $('#print-editor-cover').onerror = event => { event.currentTarget.hidden = true; };
-  $('#print-archive-file').onchange = renderPrintArchiveImages;
+  $('#print-archive-file').onchange = () => renderPrintArchiveImages();
   $('#print-image').onchange = event => selectPrintImage(event.target.files[0]);
   $('#print-image-remove').onclick = clearPrintImage;
   $('#print-dialog').addEventListener('paste', event => {
@@ -336,7 +353,7 @@ function initPrints() {
       if (printDraft.wasteMode) {
         await request(printDraft.wasteId === null ? '/api/waste' : `/api/waste/${printDraft.wasteId}`, {method:printDraft.wasteId === null ? 'POST' : 'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({waste_date:$('#print-date').value,reason:$('#waste-reason').value,note:$('#print-note').value,project_id:$('#waste-project').value ? Number($('#waste-project').value) : null,items})});
       } else {
-      await request(printDraft.printId === null ? '/api/prints' : `/api/prints/${printDraft.printId}`, {method:printDraft.printId === null ? 'POST' : 'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#print-name').value,print_date:$('#print-date').value,note:$('#print-note').value,status:$('#print-status').value,planned_project_id:printDraft.projectId,archive_file_id:$('#print-archive-file').value ? Number($('#print-archive-file').value) : null,duration_minutes:printDurationInput(),project_url:$('#print-project-url').value,image:printDraft.image,items:printDraft.items.map(item => ({filament_id:item.filament_id,grams:Number(item.grams)}))})});
+      await request(printDraft.printId === null ? '/api/prints' : `/api/prints/${printDraft.printId}`, {method:printDraft.printId === null ? 'POST' : 'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#print-name').value,print_date:$('#print-date').value,note:$('#print-note').value,status:$('#print-status').value,planned_project_id:printDraft.projectId,archive_file_id:$('#print-archive-file').value ? Number($('#print-archive-file').value) : null,archive_plate_id:$('#print-archive-plate').value || null,duration_minutes:printDurationInput(),project_url:$('#print-project-url').value,image:printDraft.image,items:printDraft.items.map(item => ({filament_id:item.filament_id,grams:Number(item.grams)}))})});
       }
       if (!printDraft.wasteMode && $('#print-status').value === 'completed') await offerCompletedProjectDeletion(printDraft.printId,printDraft.projectId);
       $('#print-dialog').close(); await Promise.all([load(),loadUsage()]); if (printDraft.projectId != null) await loadProjects(); notify(printDraft.wasteMode ? t("ui.spildet_er_gemt_og_restvaegtene_er_opdateret_deb3e4") : printDraft.printId === null ? t("ui.printet_er_registreret_og_alle_restvaegte_er_opd_478eb1") : t("ui.printet_er_opdateret_og_alle_restvaegte_er_rette_47c6f3"));
@@ -373,7 +390,7 @@ async function preparePlannedPrint(project) {
   $('#planned-print-hints').innerHTML = `<h3>${th("ui.estimat_fra_kommende_projekt_1616e9")}</h3><p>${th("ui.byggeplade_filament_vaelg_selv_de_konkrete_spole_a880ec", {p0: esc(plate.name), p1: esc(project.build_plate_name || t("ui.ikke_angivet_898bb9")), p2: esc((project.filament_types || []).join(', ') || t("ui.ikke_angivet_898bb9")), p3: plate.estimated_grams == null ? th("ui.gram_ikke_angivet_213d5c") : th("ui.g_i_alt_stk_ac5df4", {p0: number(plate.estimated_grams*(plate.quantity ?? 1)), p1: plate.quantity ?? 1})})}</p><ul>${plate.filaments.map(line => `<li>${th("ui.filament_8522c1", {p0: esc(line.id), p1: esc(line.type), p2: esc(line.color), p3: line.grams == null ? th("ui.gram_ikke_angivet_213d5c") : `${number(line.grams*(plate.quantity ?? 1))} g`})}</li>`).join('')}</ul>`;
   if (plate.filaments.length > 1 && plate.estimated_grams != null && Math.abs(printDraft.items.reduce((sum,item) => sum+(Number(item.grams)||0),0)-plate.estimated_grams*(plate.quantity ?? 1)) > 0.01) $('#print-error').textContent = t("ui.forbruget_pr_filament_afviger_fra_projektets_sam_a71815");
   updatePrintProjectLink();
-  await renderPrintArchiveImages();
+  await renderPrintArchiveImages(project.archive_file_id == null ? null : plate.id);
 }
 
 const PrintEditor = Object.freeze({open: (...args) => openPrintEditor(...args), openWaste: (...args) => openWasteEditor(...args), startProject: (...args) => preparePlannedPrint(...args)});

@@ -5,9 +5,11 @@ The caller owns the transaction: these functions never commit partial changes.
 
 import base64
 import binascii
+import json
 from datetime import date
 from urllib.parse import urlparse
 
+from .archive_links import archive_has_plate
 from .consumption import change_remaining, replace_consumption_lines
 
 
@@ -63,6 +65,7 @@ def register_print(conn, payload, print_id=None):
         "duration_minutes",
         "planned_project_id",
         "archive_file_id",
+        "archive_plate_id",
     }:
         raise ValueError("Ugyldigt print.")
     name, print_date, note = (
@@ -96,7 +99,7 @@ def register_print(conn, payload, print_id=None):
         if print_id is not None or type(planned_project) is not int:
             raise ValueError("Ugyldigt kommende projekt.")
         project = conn.execute(
-            "SELECT print_id,archive_file_id FROM projects WHERE id=?",
+            "SELECT print_id,archive_file_id,metadata FROM projects WHERE id=?",
             (planned_project,),
         ).fetchone()
         if not project or project["print_id"] is not None:
@@ -108,32 +111,46 @@ def register_print(conn, payload, print_id=None):
         and type(payload["archive_file_id"]) is not int
     ):
         raise ValueError("Vælg en eksisterende fil fra filarkivet.")
-    if planned_project is not None and project["archive_file_id"] is not None:
-        archive_file_id = project["archive_file_id"]
-        if (
-            "archive_file_id" in payload
-            and payload["archive_file_id"] != archive_file_id
-        ):
-            raise ValueError("Arkivfilen skal matche det kommende projekt.")
-    elif "archive_file_id" in payload:
-        archive_file_id = payload["archive_file_id"]
-    elif print_id is not None:
-        archive_file_id = conn.execute(
-            "SELECT archive_file_id FROM prints WHERE id=?", (print_id,)
-        ).fetchone()["archive_file_id"]
-    else:
-        archive_file_id = None
-    if archive_file_id is not None and (
-        type(archive_file_id) is not int
-        or not conn.execute(
-            "SELECT id FROM archive_files WHERE id=?", (archive_file_id,)
+    saved = None
+    if print_id is not None:
+        saved = conn.execute(
+            "SELECT archive_file_id,archive_plate_id FROM prints WHERE id=?",
+            (print_id,),
         ).fetchone()
+    archive_file_id = payload.get(
+        "archive_file_id", saved["archive_file_id"] if saved else None
+    )
+    plate_id = payload.get("archive_plate_id")
+    if (
+        "archive_plate_id" not in payload
+        and saved
+        and archive_file_id == saved["archive_file_id"]
     ):
-        raise ValueError("Vælg en eksisterende fil fra filarkivet.")
+        plate_id = saved["archive_plate_id"]
+    project_file = (
+        planned_project is not None and project["archive_file_id"] is not None
+    )
+    if project_file:
+        archive_file_id = project["archive_file_id"]
+        if payload.get("archive_file_id", archive_file_id) != archive_file_id:
+            raise ValueError("Arkivfilen skal matche det kommende projekt.")
+        plate_id = json.loads(project["metadata"])["plate"]["id"]
+
+    archive = None
+    if archive_file_id is not None:
+        archive = conn.execute(
+            "SELECT metadata FROM archive_files WHERE id=?", (archive_file_id,)
+        ).fetchone()
+        if not archive:
+            raise ValueError("Vælg en eksisterende fil fra filarkivet.")
+    if plate_id is not None and (
+        not archive or not archive_has_plate(archive["metadata"], plate_id)
+    ):
+        raise ValueError("Vælg en printplade fra den tilknyttede arkivfil.")
     previous = {}
     if print_id is None:
         print_id = conn.execute(
-            "INSERT INTO prints (name, print_date, note, image, project_url, status, duration_minutes, archive_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO prints (name, print_date, note, image, project_url, status, duration_minutes, archive_file_id, archive_plate_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 name.strip(),
                 print_date,
@@ -143,6 +160,7 @@ def register_print(conn, payload, print_id=None):
                 status,
                 duration,
                 archive_file_id,
+                plate_id,
             ),
         ).lastrowid
     else:
@@ -153,7 +171,7 @@ def register_print(conn, payload, print_id=None):
             )
         }
         conn.execute(
-            "UPDATE prints SET name=?, print_date=?, note=?, image=?, project_url=?, status=?, duration_minutes=?, archive_file_id=? WHERE id=?",
+            "UPDATE prints SET name=?, print_date=?, note=?, image=?, project_url=?, status=?, duration_minutes=?, archive_file_id=?, archive_plate_id=? WHERE id=?",
             (
                 name.strip(),
                 print_date,
@@ -163,6 +181,7 @@ def register_print(conn, payload, print_id=None):
                 status,
                 duration,
                 archive_file_id,
+                plate_id,
                 print_id,
             ),
         )

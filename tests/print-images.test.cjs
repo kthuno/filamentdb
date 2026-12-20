@@ -21,10 +21,10 @@ test('a linked print displays all safe source images and keeps its saved photo p
   context.request=async url=>{
     assert.equal(url,'/api/files/7/preview');
     return {plates:[
-      {name:'<Plade 1>',thumbnail:'data:image/png;base64,YQ=='},
-      {name:'Plade 2',thumbnail:'data:image/jpeg;base64,Yg=='},
-      {name:'Ingen thumbnail',thumbnail:''},
-      {name:'External',thumbnail:'https://example.com/image.png'},
+      {id:'1',name:'<Plade 1>',thumbnail:'data:image/png;base64,YQ=='},
+      {id:'2',name:'Plade 2',thumbnail:'data:image/jpeg;base64,Yg=='},
+      {id:'3',name:'Ingen thumbnail',thumbnail:''},
+      {id:'4',name:'External',thumbnail:'https://example.com/image.png'},
     ]};
   };
   await node('#print-archive-file').onchange();
@@ -36,6 +36,16 @@ test('a linked print displays all safe source images and keeps its saved photo p
   assert.match(gallery,/&lt;Plade 1&gt;/);
   assert.doesNotMatch(gallery,/old-photo|example.com/);
   assert.equal(vm.runInContext('printDraft.image',context),'old-photo');
+  const picker=node('#print-archive-plate');
+  assert.match(picker.innerHTML,/value="3">Ingen thumbnail/);
+  picker.value='2';
+  picker.onchange();
+  assert.match(node('#print-archive-gallery').innerHTML,/Plade 2/);
+  assert.doesNotMatch(node('#print-archive-gallery').innerHTML,/Plade 1/);
+  picker.value='3';
+  picker.onchange();
+  assert.equal(node('#print-archive-gallery').innerHTML,'');
+  assert.match(node('#print-archive-images-status').textContent,/denne printplade/);
   node('#print-archive-file').value='';
   await node('#print-archive-file').onchange();
   assert.equal(node('#print-image-field').hidden,false);

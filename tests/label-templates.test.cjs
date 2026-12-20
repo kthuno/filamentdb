@@ -48,6 +48,19 @@ test('invalid imports reject wrong sizes, unsupported variable fields, unsafe im
   for(const change of changes){const template=m.exampleLabelTemplate('40x30');change(template);assert.throws(()=>m.importLabelTemplate(JSON.stringify(template),'40x30'),error=>['template_invalid','template_unknown_variable'].includes(error.code));}
 });
 
+test('template imports normalize the exact bundled logo from base64 and reject modified SVG',async()=>{
+  const {exampleLabelTemplate,importLabelTemplate}=await import('../static/label-templates.js');
+  const {BAMBU_LOGO_IMAGE}=await import('../static/label-style.js');
+  const template=exampleLabelTemplate('40x30');
+  const svg=decodeURIComponent(BAMBU_LOGO_IMAGE.split(',')[1]);
+  const image={id:'brand',type:'image',x:16,y:16,width:288,height:34};
+  const dataURI=value=>'data:image/svg+xml;base64,'+Buffer.from(value).toString('base64');
+  template.elements.push({...image,imageData:dataURI(svg)});
+  assert.equal(importLabelTemplate(JSON.stringify(template),'40x30').elements.at(-1).imageData,BAMBU_LOGO_IMAGE);
+  template.elements.at(-1).imageData=dataURI(svg.replace('</svg>','<script>alert(1)</script></svg>'));
+  assert.throws(()=>importLabelTemplate(JSON.stringify(template),'40x30'),{code:'template_invalid'});
+});
+
 test('templates store independently per size, invalid replacements are atomic and removal preserves other templates',async()=>{
   const m=await import('../static/label-templates.js'),storage=memoryStorage();
   for(const size of ['40x30','60x40','70x80'])m.saveLabelTemplate(size,JSON.stringify(m.exampleLabelTemplate(size)),storage);

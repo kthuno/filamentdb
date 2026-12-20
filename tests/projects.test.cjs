@@ -28,6 +28,10 @@ test('upcoming project cards escape content and retain unknown estimates', () =>
 test('project dialog preserves estimates separately from configured filament profiles', () => {
   vm.runInContext('showProjectDraft({...projectFixture.metadata,name:projectFixture.name,plates:[{...projectFixture.metadata.plate,thumbnail:""}],warnings:["Kontrollér estimater"]})',context);
   assert.equal(node('#project-name').value,'<Project>');
+  assert.equal(node('#project-summary-plate').textContent,'Plade 1');
+  assert.match(node('#project-source').textContent,/Test\.3mf · Bambu · P2S/);
+  assert.equal(node('#project-preview').hidden,true);
+  assert.match(node('#project-details').innerHTML,/<details class="project-file-metadata">/);
   assert.equal(node('#project-hours').value,2);
   assert.equal(node('#project-minutes').value,55);
   assert.match(node('#project-details').innerHTML,/&lt;Object&gt;/);
@@ -38,7 +42,7 @@ test('project dialog preserves estimates separately from configured filament pro
   assert.equal(vm.runInContext('activeProjectPlate().estimated_grams',context),110);
 });
 test('starting a project prepares a new print without choosing spools or posting until save', async () => {
-  vm.runInContext(`projectCalls=[]; load=async()=>{inventoryState.spools=[{id:8,name:'PLA',material:'PLA',remaining:500,weight:1000}];}; request=async(url,options)=>{if(url==='/api/files')return [{id:7,name:'Source',filename:'model.3mf'}];if(url==='/api/files/7/preview')return {plates:[]};projectCalls.push({url,options});return {ok:true};}; loadUsage=async()=>{}; loadProjects=async()=>{}; notify=()=>{};`,context);
+  vm.runInContext(`projectCalls=[]; load=async()=>{inventoryState.spools=[{id:8,name:'PLA',material:'PLA',remaining:500,weight:1000}];}; request=async(url,options)=>{if(url==='/api/files')return [{id:7,name:'Source',filename:'model.3mf'}];if(url==='/api/files/7/preview')return {plates:[projectFixture.metadata.plate]};projectCalls.push({url,options});return {ok:true};}; loadUsage=async()=>{}; loadProjects=async()=>{}; notify=()=>{};`,context);
   await vm.runInContext('startPlannedProject({...projectFixture,archive_file_id:7})',context);
   assert.equal(vm.runInContext('printDraft.projectId',context),42);
   assert.equal(vm.runInContext('printDraft.printId',context),null);
@@ -62,6 +66,8 @@ test('starting a project prepares a new print without choosing spools or posting
   const body=JSON.parse(call.options.body);
   assert.equal(body.planned_project_id,42);
   assert.equal(body.archive_file_id,7);
+  assert.equal(body.archive_plate_id,'1');
+  assert.equal(node('#print-archive-plate').disabled,true);
   assert.equal(node('#print-archive-file').disabled,true);
   assert.equal(body.duration_minutes,175);
   assert.equal(body.items[0].filament_id,8);
@@ -124,13 +130,27 @@ test('planning renders shortages, unknown estimates and manual wishes safely', (
 
 test('project product choices preserve a product after its last spool is removed', () => {
   vm.runInContext(`planning.products=[]; showProjectDraft({...projectFixture.metadata,name:'Plan',plates:[{...projectFixture.metadata.plate,material_choices:[planningProduct],thumbnail:''}]})`,context);
-  assert.match(node('#project-details').innerHTML,/value="0" selected/);
+  assert.match(node('#project-details').innerHTML,/data-project-product="0"/);
+  assert.match(node('#project-details').innerHTML,/usage-spool-icon/);
   assert.match(node('#project-details').innerHTML,/&lt;PLA&gt;/);
-  const original = context.document.querySelectorAll;
-  context.document.querySelectorAll = selector => selector === '[data-project-product]' ? [{value:'0'}] : [];
+  const click = (selector, element) => node('#project-details').onclick({
+    target:{closest:query => query === selector ? element : null},
+  });
+  const button = node('[data-project-product="0"]');
+  button.dataset.projectProduct = '0';
+  click('[data-project-product]', button);
+  assert.equal(node('#project-product-picker').hidden,false);
+  assert.match(node('#project-product-options').innerHTML,/aria-pressed="true"/);
+  node('#project-product-search').value='missing';
+  node('#project-product-search').oninput();
+  assert.doesNotMatch(node('#project-product-options').innerHTML,/data-pick-project-product="0"/);
+  click('[data-pick-project-product]',{dataset:{pickProjectProduct:''}});
+  assert.equal(vm.runInContext('activeProjectPlate().material_choices[0]',context),null);
+  click('[data-project-product]',button);
+  click('[data-pick-project-product]',{dataset:{pickProjectProduct:'0'}});
   vm.runInContext('rememberProjectPlate()',context);
   assert.equal(vm.runInContext('activeProjectPlate().material_choices[0].product_id',context),'P1');
-  context.document.querySelectorAll = original;
+  assert.equal(node('#project-product-picker').hidden,true);
 });
 
 test('manual shopping form saves unknown amounts and removes wishes independently', async () => {
