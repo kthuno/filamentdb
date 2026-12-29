@@ -1,7 +1,21 @@
 """Location names, capacity rules and derived active AMS slots."""
 
+# Keep shelf and position stable when the rack dimensions change.
+SHELF_SLOT_STRIDE = 100
+
+
+def valid_location_slot(place, slot):
+    if type(slot) is not int or slot < 1:
+        return False
+    if place["kind"] == "shelf":
+        shelf, position = divmod(slot - 1, SHELF_SLOT_STRIDE)
+        return shelf < place["shelf_count"] and position < place["spools_per_shelf"]
+    return slot <= (4 if place["kind"] == "ams_2_pro" else 1)
+
 
 def location_label(name, kind, slot):
+    if kind == "shelf" and slot is not None:
+        return f"{name} · hylde {(slot - 1) // SHELF_SLOT_STRIDE + 1}"
     return f"{name} · slot {slot}" if kind == "ams_2_pro" else name
 
 
@@ -34,7 +48,9 @@ def sync_ams_slots(conn, migrating=False):
 
 def save_location(conn, data, identity=None):
     """Create or update a location within the caller's transaction."""
-    if not isinstance(data, dict) or set(data) != {"name", "kind"}:
+    required = {"name", "kind"}
+    dimensions = {"shelf_count", "spools_per_shelf"}
+    if not isinstance(data, dict) or set(data) not in (required, required | dimensions):
         raise ValueError("Ugyldig placering.")
     name, kind = data["name"], data["kind"]
     if not isinstance(name, str) or not name.strip() or len(name) > 100:
@@ -42,15 +58,33 @@ def save_location(conn, data, identity=None):
     if kind not in ("box", "ams_ht", "ams_2_pro", "shelf"):
         raise ValueError("Vælg boks, reol, AMS HT eller AMS 2 Pro.")
     name = " ".join(name.split())
+    previous = (
+        conn.execute("SELECT * FROM locations WHERE id=?", (identity,)).fetchone()
+        if identity is not None
+        else None
+    )
+    shelf_count = spools_per_shelf = 0
+    if dimensions <= data.keys():
+        shelf_count, spools_per_shelf = data["shelf_count"], data["spools_per_shelf"]
+        if (
+            kind != "shelf"
+            or type(shelf_count) is not int
+            or not 1 <= shelf_count <= 30
+            or type(spools_per_shelf) is not int
+            or not 1 <= spools_per_shelf <= 50
+        ):
+            raise ValueError("Angiv 1–30 hylder og 1–50 spoler pr. hylde.")
+    elif kind == "shelf" and previous and previous["kind"] == "shelf":
+        shelf_count, spools_per_shelf = (
+            previous["shelf_count"],
+            previous["spools_per_shelf"],
+        )
     if identity is None:
         conn.execute(
-            "INSERT INTO locations (name,kind) VALUES (?,?)",
-            (name, kind),
+            "INSERT INTO locations (name,kind,shelf_count,spools_per_shelf) VALUES (?,?,?,?)",
+            (name, kind, shelf_count, spools_per_shelf),
         )
     else:
-        previous = conn.execute(
-            "SELECT kind FROM locations WHERE id=?", (identity,)
-        ).fetchone()
         if (
             previous
             and previous["kind"] == "shelf"
@@ -60,16 +94,28 @@ def save_location(conn, data, identity=None):
             ).fetchone()
         ):
             raise ValueError("Flyt spolerne fra reolen, før typen ændres.")
-        if kind == "shelf":
+        if kind == "shelf" and previous and previous["kind"] != "shelf":
             conn.execute(
                 "UPDATE filaments SET location_slot=NULL WHERE location_id=?",
                 (identity,),
             )
-        capacity = 4 if kind == "ams_2_pro" else 1
-        if conn.execute(
-            "SELECT id FROM filaments WHERE location_id=? AND location_slot>?",
-            (identity, capacity),
-        ).fetchone():
+        occupants = conn.execute(
+            "SELECT id,location_slot FROM filaments WHERE location_id=?", (identity,)
+        ).fetchall()
+        layout = {
+            "kind": kind,
+            "shelf_count": shelf_count,
+            "spools_per_shelf": spools_per_shelf,
+        }
+        if any(
+            row["location_slot"] is not None
+            and not valid_location_slot(layout, row["location_slot"])
+            for row in occupants
+        ):
+            if kind == "shelf":
+                raise ValueError(
+                    "Flyt spolerne fra de pladser, der fjernes, før du ændrer reolen."
+                )
             raise ValueError("Flyt spolerne fra de ekstra slots, før typen ændres.")
         if kind not in ("ams_2_pro", "ams_ht"):
             conn.execute(
@@ -78,13 +124,10 @@ def save_location(conn, data, identity=None):
                 (identity, identity),
             )
         conn.execute(
-            "UPDATE locations SET name=?,kind=? WHERE id=?",
-            (name, kind, identity),
+            "UPDATE locations SET name=?,kind=?,shelf_count=?,spools_per_shelf=? WHERE id=?",
+            (name, kind, shelf_count, spools_per_shelf, identity),
         )
-        for row in conn.execute(
-            "SELECT id,location_slot FROM filaments WHERE location_id=?",
-            (identity,),
-        ).fetchall():
+        for row in occupants:
             conn.execute(
                 "UPDATE filaments SET location=? WHERE id=?",
                 (
@@ -105,12 +148,10 @@ def assign_location_content(conn, identity, payload):
     place = conn.execute("SELECT * FROM locations WHERE id=?", (identity,)).fetchone()
     if place is None:
         raise ValueError("Placeringen findes ikke længere.")
-    if place["kind"] == "shelf":
+    if place["kind"] == "shelf" and not place["shelf_count"]:
         raise ValueError("Vælg en placering med slots.")
     slot = payload["slot"]
-    if type(slot) is not int or not 1 <= slot <= (
-        4 if place["kind"] == "ams_2_pro" else 1
-    ):
+    if not valid_location_slot(place, slot):
         raise ValueError("Vælg et gyldigt slot.")
     selected_id, expected = payload["filament_id"], payload["expected_filament_id"]
     for value in (selected_id, expected):

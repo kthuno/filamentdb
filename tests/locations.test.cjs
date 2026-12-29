@@ -106,3 +106,29 @@ test('search preserves current selection and stale-content errors keep the dialo
   assert.equal(node('#location-content-dialog').open,false);
   assert.equal(requests.length,0);
 });
+
+test('configured racks show separate shelves, free capacity and a selectable second shelf', async () => {
+  const {context, node, requests} = await fixture();
+  const html = vm.runInContext(`
+    inventoryState.locations.push({id:9, name:'Rack', kind:'shelf', shelf_count:2, spools_per_shelf:2});
+    Object.assign(inventoryState.spools[0], {location_id:9, location_slot:1});
+    Object.assign(inventoryState.spools[1], {location_id:9, location_slot:101});
+    renderLocations();
+    renderShelfLocation(inventoryState.locations[2]);
+  `, context);
+  assert.match(html, /Hylde 1[^]*data-select-slot="1"[^]*Current[^]*Hylde 2[^]*data-select-slot="101"[^]*Replacement/);
+  assert.match(node('#available-locations-list').innerHTML, /Rack · Hylde 2/);
+  await vm.runInContext('openLocationContents(9,102)', context);
+  assert.equal(node('#location-content-slot').value, '102');
+  assert.match(node('#location-content-slot').innerHTML, /Hylde 2 · plads 2/);
+  node('#location-content-choices').onchange({target:{name:'location-content-choice',value:'1'}});
+  await node('#location-content-form').onsubmit({preventDefault(){}});
+  assert.deepEqual(requests[0].body, {slot:102, filament_id:1, expected_filament_id:null});
+  await node('#location-list').onclick({target:{closest:selector => selector === '[data-edit-location]' ? {dataset:{editLocation:'9'}} : null}});
+  assert.equal(node('#location-shelf-count').value, 2);
+  assert.equal(node('#location-spools-per-shelf').disabled, false);
+  node('#location-spools-per-shelf').value = '4';
+  await node('#location-form').onsubmit({preventDefault(){}});
+  assert.equal(requests[1].url, '/api/locations/9');
+  assert.deepEqual(requests[1].body, {name:'Rack', kind:'shelf', shelf_count:2, spools_per_shelf:4});
+});

@@ -156,7 +156,9 @@ def initialize():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 kind TEXT NOT NULL CHECK(kind IN ('box', 'ams_ht', 'ams_2_pro', 'shelf')))""")
-            conn.execute("INSERT INTO locations SELECT * FROM locations_before_shelf")
+            conn.execute(
+                "INSERT INTO locations (id,name,kind) SELECT id,name,kind FROM locations_before_shelf"
+            )
             conn.execute(
                 """UPDATE sqlite_sequence SET seq=MAX(seq, COALESCE(
                 (SELECT seq FROM sqlite_sequence WHERE name='locations_before_shelf'), 0))
@@ -168,6 +170,14 @@ def initialize():
                 AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='locations')"""
             )
             conn.execute("DROP TABLE locations_before_shelf")
+        location_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(locations)")
+        }
+        for field in ("shelf_count", "spools_per_shelf"):
+            if field not in location_columns:
+                conn.execute(
+                    f"ALTER TABLE locations ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0"
+                )
         conn.execute("CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)")
         if not conn.execute(
             "SELECT name FROM migrations WHERE name='default_ams_2_pro'"

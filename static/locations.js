@@ -5,14 +5,36 @@ import { $, compareLocationNames, esc, notify, number, request, spoolIllustratio
 import { inventoryState } from './inventory-data.js';
 // Location views, free capacity and spool placement fields.
 const locationKind = kind => ({shelf:t("locations.shelf"),box:t("ui.boks_toerboks_226350"),ams_ht:t("ui.ams_ht_6f1d4d"),ams_2_pro:t("ui.ams_2_pro_b67f43")}[kind]);
-function locationLabel(place, slot) { return place.kind === 'ams_2_pro' ? t("ui.slot_1d3432", {p0: place.name, p1: slot}) : place.name; }
+// Match SHELF_SLOT_STRIDE in src/locations.py so resizing preserves slot identity.
+const SHELF_SLOT_STRIDE = 100;
+const shelfNumber = slot => Math.floor((slot - 1) / SHELF_SLOT_STRIDE) + 1;
+const shelfLabel = shelf => t('locations.shelf_number', {p0:shelf});
+function shelves(place) {
+  return Array.from({length:place.shelf_count}, (_, shelf) =>
+    Array.from({length:place.spools_per_shelf}, (_, position) => shelf * SHELF_SLOT_STRIDE + position + 1));
+}
+function locationSlots(place) {
+  if (place.kind === 'shelf') return shelves(place).flat();
+  return place.kind === 'ams_2_pro' ? [1, 2, 3, 4] : [1];
+}
+function locationLabel(place, slot) {
+  if (place.kind === 'shelf' && slot) {
+    return t('locations.shelf_slot', {
+      p0:place.name, p1:shelfLabel(shelfNumber(slot)), p2:(slot - 1) % SHELF_SLOT_STRIDE + 1,
+    });
+  }
+  return place.kind === 'ams_2_pro' ? t("ui.slot_1d3432", {p0: place.name, p1: slot}) : place.name;
+}
 function populateLocations(id) {
   const current = inventoryState.spools.find(s => s.id === id);
-  $('#location-picker').innerHTML = `<option value="">${th("ui.manuel_placering_ingen_placering_a9b444")}</option>` + inventoryState.locations.map(place => place.kind === 'shelf' ? `<option value="${place.id}:">${esc(place.name)}</option>` : Array.from({length:place.kind === 'ams_2_pro' ? 4 : 1}, (_,i) => {
-    const slot = i+1;
-    const occupied = inventoryState.spools.some(s => s.id !== id && s.location_id === place.id && s.location_slot === slot);
-    return `<option value="${place.id}:${slot}" ${occupied ? 'disabled' : ''}>${esc(locationLabel(place,slot))}${occupied ? th("ui.optaget_455641") : ''}</option>`;
-  }).join('')).join('');
+  $('#location-picker').innerHTML = `<option value="">${th("ui.manuel_placering_ingen_placering_a9b444")}</option>` + inventoryState.locations.map(place => {
+    const slots = locationSlots(place);
+    const unassigned = place.kind === 'shelf' && current?.location_id === place.id && current.location_slot == null;
+    const options = !slots.length || unassigned
+      ? `<option value="${place.id}:">${esc(place.name)}${slots.length ? ' · ' + th('locations.shelf_unassigned') : ''}</option>` : '';
+    const occupied = new Set(inventoryState.spools.filter(s => s.id !== id && s.location_id === place.id).map(s => s.location_slot));
+    return options + slots.map(slot => `<option value="${place.id}:${slot}" ${occupied.has(slot) ? 'disabled' : ''}>${esc(locationLabel(place,slot))}${occupied.has(slot) ? th("ui.optaget_455641") : ''}</option>`).join('');
+  }).join('');
   $('#location-picker').value = current?.location_id ? `${current.location_id}:${current.location_slot ?? ''}` : '';
   if ($('#form').elements.active_slot.dataset) $('#form').elements.active_slot.dataset.managed = 'false';
   syncLocationFields();
@@ -55,7 +77,25 @@ function renderShelfLocation(place) {
   const spools = inventoryState.spools.filter(spool => !spool.archived &&
     (spool.location_id === place.id || (spool.location_id == null &&
       spool.location?.trim().toLowerCase() === place.name.toLowerCase())));
-  const rolls = spools.map(spool => `
+  const occupants = new Map(spools.map(spool => [spool.location_slot, spool]));
+  const rows = shelves(place).map((slots, index) => {
+    const occupied = slots.filter(slot => occupants.has(slot)).length;
+    return `<section id="location-${place.id}-shelf-${index+1}" class="shelf-row" tabindex="-1">
+      <div class="section-title"><h4>${esc(shelfLabel(index+1))}</h4>
+        <span class="ams-capacity">${th('ui.pladser_optaget_aef793', {p6:occupied, p7:slots.length})}</span></div>
+      <div class="shelf-display">${slots.map(slot => {
+        const spool = occupants.get(slot);
+        const label = esc(locationLabel(place,slot));
+        const name = spool ? esc(spool.name) : th('ui.ledig_e5fe00');
+        return `<button type="button" class="shelf-spool" data-select-location="${place.id}" data-select-slot="${slot}"
+          title="${name}${spool ? ' · ' + esc(spool.material) : ''}" aria-label="${label} · ${name}">
+          ${spool ? spoolIllustration(spool) : '<span class="shelf-vacancy" aria-hidden="true">+</span>'}
+          <span class="shelf-spool-name">${name}</span>
+        </button>`;
+      }).join('')}</div>
+    </section>`;
+  }).join('');
+  const rolls = spools.filter(spool => spool.location_slot == null).map(spool => `
     <button type="button" class="shelf-spool" data-open-spool="${spool.id}" title="${esc(spool.name)}">
       ${spoolIllustration(spool)}
       <span class="shelf-spool-name">${esc(spool.name)}</span>
@@ -63,28 +103,51 @@ function renderShelfLocation(place) {
   return `<article id="location-${place.id}" class="location-record ams-device shelf-device" tabindex="-1">
     <header class="ams-device-header"><div><span class="ams-model">${th('locations.shelf')}</span><h3>${esc(place.name)}</h3></div>
       <span class="ams-capacity">${th('ui.spoler_9cc3c1', {p0:spools.length})}</span></header>
-    <div class="shelf-display">${rolls || `<p class="shelf-empty">${th('locations.shelf_empty')}</p>`}</div>
+    ${rows}
+    ${rows && rolls ? `<h4>${th('locations.shelf_unassigned')}</h4>` : ''}
+    ${rolls || !rows ? `<div class="shelf-display">${rolls || `<p class="shelf-empty">${th('locations.shelf_empty')}</p>`}</div>` : ''}
     <div class="location-actions ams-device-actions"><button data-edit-location="${place.id}">${th('ui.rediger_placering_0e2bb7')}</button><button class="danger" data-delete-location="${place.id}">${th('ui.slet_b9f4c0')}</button></div>
   </article>`;
 }
 function renderLocations() {
   const available = [];
   let capacity = 0;
+  let free = 0;
   for (const place of [...inventoryState.locations].sort((a,b) => compareLocationNames(a.name,b.name))) {
-    if (place.kind === 'shelf') continue;
-    const slots = place.kind === 'ams_2_pro' ? 4 : 1;
-    capacity += slots;
-    for (let slot = 1; slot <= slots; slot++) {
-      if (!inventoryState.spools.some(s => s.location_id === place.id && s.location_slot === slot)) available.push({id:place.id,label:locationLabel(place,slot)});
+    const occupied = new Set(inventoryState.spools.filter(s => s.location_id === place.id).map(s => s.location_slot));
+    if (place.kind === 'shelf') {
+      for (const [index, slots] of shelves(place).entries()) {
+        const vacant = slots.filter(slot => !occupied.has(slot)).length;
+        capacity += slots.length;
+        free += vacant;
+        if (vacant) available.push({target:`${place.id}-shelf-${index+1}`,label:`${place.name} · ${shelfLabel(index+1)} (${vacant}/${slots.length})`});
+      }
+    } else {
+      for (const slot of locationSlots(place)) {
+        capacity++;
+        if (occupied.has(slot)) continue;
+        free++;
+        available.push({target:place.id,label:locationLabel(place,slot)});
+      }
     }
   }
-  $('#available-locations-count').textContent = !capacity ? (inventoryState.locations.length ? t("locations.no_numbered_slots") : t("ui.ingen_placeringer_oprettet_endnu_96ad3b")) : available.length ? t("ui.af_pladser_er_ledige_34bf48", {p0: available.length, p1: capacity}) : t("ui.alle_pladser_er_optaget_544326");
-  $('#available-locations-list').innerHTML = available.map(place => `<li><button type="button" data-scroll-location="${place.id}">${esc(place.label)}</button></li>`).join('');
-  $('#available-locations-list').hidden = available.length === 0;
+  $('#available-locations-count').textContent = !capacity ? (inventoryState.locations.length ? t("locations.no_numbered_slots") : t("ui.ingen_placeringer_oprettet_endnu_96ad3b")) : free ? t("ui.af_pladser_er_ledige_34bf48", {p0: free, p1: capacity}) : t("ui.alle_pladser_er_optaget_544326");
+  $('#available-locations-list').innerHTML = available.map(place => `<li><button type="button" data-scroll-location="${place.target}">${esc(place.label)}</button></li>`).join('');
+  $('#available-locations-list').hidden = !free;
   $('#location-list').innerHTML = inventoryState.locations.map(place => place.kind === 'shelf' ? renderShelfLocation(place) : place.kind === 'box' ? renderDryBoxLocation(place) : renderAmsLocation(place)).join('') || `<p>${th("ui.ingen_placeringer_endnu_opret_din_foerste_placer_6f311b")}</p>`;
+}
+function syncShelfFields() {
+  const isShelf = $('#location-kind').value === 'shelf';
+  for (const field of ['shelf-count', 'spools-per-shelf']) {
+    $(`#location-${field}-field`).hidden = !isShelf;
+    $(`#location-${field}`).disabled = !isShelf;
+  }
 }
 function resetLocationForm() {
   $('#location-edit-id').value = ''; $('#location-name').value = ''; $('#location-kind').value = 'box';
+  $('#location-shelf-count').value = 3;
+  $('#location-spools-per-shelf').value = 6;
+  syncShelfFields();
   $('#location-form-heading').textContent = t("ui.opret_placering_376245");
   $('#location-save').textContent = t("ui.opret_placering_376245"); $('#location-cancel').hidden = true;
 }
@@ -157,9 +220,10 @@ async function openLocationContents(identity, slot=null) {
   if(version!==contentOpenVersion) return;
   const place=inventoryState.locations.find(item=>item.id===identity);
   if(!place) throw new Error(t("ui.placeringen_findes_ikke_laengere_de1a67"));
+  const slots = locationSlots(place);
+  if (!slots.length || (slot !== null && !slots.includes(slot))) throw new Error(t('api.vaelg_et_gyldigt_slot_1cd523'));
   contentLocationId=identity;
   setContentBusy(false);
-  const slots=Array.from({length:place.kind==='ams_2_pro'?4:1},(_,index)=>index+1);
   const initial=slots.includes(slot) ? slot : slots.find(value=>!inventoryState.spools.some(spool=>spool.location_id===identity && spool.location_slot===value)) || 1;
   $('#location-content-title').textContent=t("ui.vaelg_indhold_925a06")+place.name;
   $('#location-content-slot').innerHTML=slots.map(value=>`<option value="${value}">${esc(locationLabel(place,value))}</option>`).join('');
@@ -219,12 +283,13 @@ function initLocations() {
   $('#available-locations-list').onclick = event => {
     const button = event.target.closest('[data-scroll-location]');
     if (!button) return;
-    const id = Number(button.dataset.scrollLocation);
-    if (!inventoryState.locations.some(place => place.id === id)) return;
-    const target = $('#location-'+id);
+    const target = $('#location-'+button.dataset.scrollLocation);
+    if (!target) return;
     target.focus({preventScroll:true});
     target.scrollIntoView({behavior:'smooth',block:'start'});
   };
+  $('#location-kind').onchange = syncShelfFields;
+  syncShelfFields();
   $('#location-cancel').onclick = resetLocationForm;
   $('#location-list').onclick = async event => {
     const spoolLink = event.target.closest('[data-open-spool]');
@@ -236,6 +301,9 @@ function initLocations() {
     if (locationEdit) {
       const place = inventoryState.locations.find(p => p.id === Number(locationEdit.dataset.editLocation));
       $('#location-edit-id').value = place.id; $('#location-name').value = place.name; $('#location-kind').value = place.kind;
+      $('#location-shelf-count').value = place.shelf_count || 3;
+      $('#location-spools-per-shelf').value = place.spools_per_shelf || 6;
+      syncShelfFields();
       $('#location-form-heading').textContent = t("ui.rediger_placering_0e2bb7");
       $('#location-save').textContent = t("ui.gem_placering_b451ce"); $('#location-cancel').hidden = false; $('#location-name').focus();
       return;
@@ -256,8 +324,13 @@ function initLocations() {
   $('#location-form').onsubmit = async event => {
     event.preventDefault(); $('#location-error').textContent = ''; $('#location-save').disabled = true;
     const id = $('#location-edit-id').value;
+    const data = {name:$('#location-name').value, kind:$('#location-kind').value};
+    if (data.kind === 'shelf') {
+      data.shelf_count = Number($('#location-shelf-count').value);
+      data.spools_per_shelf = Number($('#location-spools-per-shelf').value);
+    }
     try {
-      await request('/api/locations'+(id ? '/'+id : ''), {method:id ? 'PUT' : 'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#location-name').value,kind:$('#location-kind').value})});
+      await request('/api/locations'+(id ? '/'+id : ''), {method:id ? 'PUT' : 'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       resetLocationForm(); await load(); notify(t("ui.placeringen_er_gemt_7f5670"));
     } catch(error) { $('#location-error').textContent = error.message; }
     finally { $('#location-save').disabled = false; }

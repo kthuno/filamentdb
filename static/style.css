@@ -740,6 +740,10 @@ dialog:modal{overflow:auto;overscroll-behavior:contain}
   background-size:auto,100% var(--shelf-row);
   box-shadow:inset 0 0 0 1px #ffffff18,0 6px 12px #11111a55;
 }
+.shelf-row{min-width:0;margin-bottom:12px}
+.shelf-row h4{margin:0}
+.shelf-row .shelf-display{grid-template-columns:none;grid-template-rows:var(--shelf-row)}
+.shelf-vacancy{align-self:center;color:var(--muted);font-size:20px}
 .shelf-spool{
   display:grid;
   grid-template-rows:62px 27px;
