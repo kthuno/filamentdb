@@ -175,6 +175,12 @@ def initialize(conn):
             ADD CONSTRAINT location_kind CHECK (kind IN ('box','ams_ht','ams_2_pro','shelf'))"""
         )
 
+    for field in ("shelf_count", "spools_per_shelf"):
+        if not conn.execute(f"SHOW COLUMNS FROM locations LIKE '{field}'").fetchone():
+            conn.execute(
+                f"ALTER TABLE locations ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0"
+            )
+
     if not conn.execute("SHOW COLUMNS FROM prints LIKE 'image'").fetchone():
         conn.execute(
             "ALTER TABLE prints ADD COLUMN image MEDIUMTEXT NOT NULL DEFAULT ('')"

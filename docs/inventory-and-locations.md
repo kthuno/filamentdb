@@ -39,15 +39,11 @@ New material types are saved automatically to a persistent catalog when saving a
 
 Use **Locations** in the sidebar to create, view, edit, and delete locations. Creation/editing has its own card; available slots and the location overview share one page. **Build plates** and **QR labels** have separate navigation links; the old Administration page is removed. Legacy `#admin` links redirect to Locations. A dry box and AMS HT have one slot; AMS 2 Pro has four numbered slots. Names are case-insensitively unique.
 
-When adding/editing filament, choose a defined location and slot or enter a manual location. Each defined slot supports only one spool, including concurrent saves. Empty spools retain their physical location until moved or deleted. Multiple new rolls can share a shelf. Individual slots are assigned separately. Assigning an AMS 2 Pro slot automatically makes it the spool's active slot and hides its separate active-slot field. Moving away from AMS 2 Pro removes that derived active slot. Boxes, AMS HT, and manual locations can still have a separate active printer slot.
+When adding or editing a spool, choose a defined location and slot or enter a manual location. Each numbered slot supports one spool, including concurrent saves. Empty spools retain their physical location until moved, archived, or deleted. Assigning an AMS slot derives the active printer slot from its location while filament remains. Moving away clears the derived assignment.
 
-Create a location of type **Shelf**, then select it when adding or editing a
-spool. A shelf has no numbered slots or fixed capacity. Its card shows the
-spools from the side in their inventory colors. Select a spool to edit it.
-Existing manual locations with the same name also appear on the shelf until
-you link those spools explicitly. A shelf does not allocate an active printer
-slot. SQLite and MySQL upgrade the location type constraint at startup using
-the existing database grants.
+Create or edit a location of type **Shelf** to choose 1–30 shelves and 1–50 spool positions per shelf. Select a position on the rack card to choose a spool from inventory, or select the position in the spool editor. You can group materials by assigning their spools to the same shelf. Free positions appear in the available locations list. Move any spools in positions that would be removed before reducing the rack dimensions.
+
+Existing rack assignments remain under **Spools without a selected shelf** until you choose positions for them. Manual locations with a matching rack name also appear there until explicitly linked. Rack positions do not allocate active printer slots. SQLite and MySQL add the rack dimensions at startup using the existing database grants.
 
 A four-slot AMS 2 Pro is created automatically during the first migration if none exists. It is seeded only once, respecting later deletion.
 
@@ -57,9 +53,9 @@ Choose location ascending in inventory sorting to show individual spools in loca
 
 Click a location card to choose its contents. AMS slots can be selected directly; clicking elsewhere on the card opens the first free slot or slot 1. The dialog searches current inventory and offers **No spool · clear slot**. **Edit spool** opens the occupant's full form without leaving Locations.
 
-**Save contents** moves the selected spool from its previous location and returns any previous occupant to inventory. Weight, QR identity, notes, and consumption history are preserved. AMS activation still follows remaining weight. `PUT /api/locations/{id}/contents` saves `slot`, `filament_id`, and `expected_filament_id` within the HTTP layer's shared transaction. Changed contents are rejected so a stale dialog cannot overwrite newer choices. No new database fields or infrastructure requirements apply.
+**Save contents** moves the selected spool from its previous location and returns any previous occupant to inventory. Weight, QR identity, notes, and consumption history are preserved. AMS activation still follows remaining weight. `PUT /api/locations/{id}/contents` saves `slot`, `filament_id`, and `expected_filament_id` within the HTTP layer's shared transaction. Changed contents are rejected so a stale dialog cannot overwrite newer choices.
 
-API: `GET/POST /api/locations` and `PUT/DELETE /api/locations/{id}`. Locations have `name` and `kind` (`box`, `ams_ht`, `ams_2_pro`). Spools link through `location_id` and `location_slot`; both are `null` for manual locations. Database backups preserve locations and links; CSV remains an export only.
+API: `GET/POST /api/locations` and `PUT/DELETE /api/locations/{id}`. Locations have `name` and `kind` (`box`, `ams_ht`, `ams_2_pro`, `shelf`). For racks, send `shelf_count` and `spools_per_shelf` together. Existing unconfigured racks report zero for both dimensions. Spools link through `location_id` and `location_slot`. Rack slots use `(shelf_number - 1) * 100 + position_number`, with shelf and position numbers starting at one. Spools linked to a rack without a selected shelf have a null slot. Manual locations have null IDs and slots. Database backups preserve locations and links; CSV remains an export only.
 
 ## Quick recording and spool labels
 

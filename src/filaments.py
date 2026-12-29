@@ -4,7 +4,7 @@ import json
 import uuid
 from hashlib import sha256
 
-from .locations import location_label
+from .locations import location_label, valid_location_slot
 from .validation import validate
 
 
@@ -61,12 +61,21 @@ def save_filament(conn, payload, identity=None):
         ).fetchone()
         if not place:
             raise ValueError("Vælg en eksisterende placering og et gyldigt slot.")
-        if place["kind"] == "shelf":
-            data["location_slot"] = None
-        else:
-            if data["location_slot"] is None or data["location_slot"] > (
-                4 if place["kind"] == "ams_2_pro" else 1
-            ):
+        slot = data["location_slot"]
+        unassigned_shelf = (
+            place["kind"] == "shelf"
+            and slot is None
+            and (
+                not place["shelf_count"]
+                or (
+                    old
+                    and old["location_id"] == place["id"]
+                    and old["location_slot"] is None
+                )
+            )
+        )
+        if not unassigned_shelf:
+            if not valid_location_slot(place, slot):
                 raise ValueError("Vælg en eksisterende placering og et gyldigt slot.")
             if creating and quantity > 1:
                 raise ValueError(

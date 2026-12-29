@@ -464,6 +464,30 @@ class ApiTest(unittest.TestCase):
             extra = json.load(self.request("/api/filaments"))[0]
             rejected("/api/filaments", "POST", dict(sample, location_slot=1))
             self.request(f"/api/filaments/{extra['id']}", "DELETE")
+        rack = {
+            "name": "Test rack",
+            "kind": "shelf",
+            "shelf_count": 2,
+            "spools_per_shelf": 2,
+        }
+        rejected(path, "PUT", dict(rack, shelf_count=True))
+        rejected(path, "PUT", dict(rack, spools_per_shelf=51))
+        self.request(path, "PUT", rack)
+        for invalid_slot in (None, 3, 201):
+            rejected(spool_path, "PUT", dict(sample, location_slot=invalid_slot))
+        self.request(spool_path, "PUT", dict(sample, location_slot=102))
+        rejected("/api/filaments", "POST", dict(sample, location_slot=102))
+        updated = next(
+            row
+            for row in json.load(self.request("/api/filaments"))
+            if row["id"] == spool["id"]
+        )
+        self.assertEqual(updated["location"], "Test rack · hylde 2")
+        self.assertEqual(updated["active_slot"], "")
+        self.request(
+            spool_path, "PUT", dict(sample, location_id=None, location_slot=None)
+        )
+        self.request(path, "PUT", {"name": "Renamed AMS", "kind": "ams_ht"})
         database.initialize()
         database.initialize()
         self.assertEqual(

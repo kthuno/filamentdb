@@ -137,7 +137,9 @@ class LocationContentsTest(unittest.TestCase):
             conn.execute("""CREATE TABLE locations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 kind TEXT NOT NULL CHECK(kind IN ('box', 'ams_ht', 'ams_2_pro')))""")
-            conn.execute("INSERT INTO locations SELECT * FROM current_locations")
+            conn.execute(
+                "INSERT INTO locations (id,name,kind) SELECT id,name,kind FROM current_locations"
+            )
             conn.execute("DROP TABLE current_locations")
         database.initialize()
         database.initialize()
@@ -177,3 +179,40 @@ class LocationContentsTest(unittest.TestCase):
             self.assertEqual(len({row["label_token"] for row in rows}), 2)
             with self.assertRaises(ValueError):
                 save_location(conn, {"name": "Shelf", "kind": "box"}, shelf)
+
+    def test_configured_shelves_keep_assignments_when_capacity_changes(self):
+        from src.locations import save_location
+
+        rack = {
+            "name": "Rack",
+            "kind": "shelf",
+            "shelf_count": 2,
+            "spools_per_shelf": 2,
+        }
+        with database.connect() as conn:
+            save_location(conn, rack)
+            identity = conn.execute(
+                "SELECT id FROM locations WHERE name='Rack'"
+            ).fetchone()["id"]
+            conn.execute(
+                "UPDATE filaments SET location_id=?,location='Rack' WHERE id=?",
+                (identity, self.first),
+            )
+        database.initialize()
+        self.assertIsNone(self.spool(self.first)["location_slot"])
+        self.assign(identity, 2, self.first)
+        self.assign(identity, 101, self.second)
+        for invalid in (3, 201):
+            with self.assertRaises(ValueError):
+                self.assign(identity, invalid, self.first)
+        with database.connect() as conn:
+            for smaller in (dict(rack, shelf_count=1), dict(rack, spools_per_shelf=1)):
+                with self.assertRaises(ValueError):
+                    save_location(conn, smaller, identity)
+            save_location(
+                conn, dict(rack, name="Storage", spools_per_shelf=3), identity
+            )
+        self.assertEqual(self.spool(self.first)["location_slot"], 2)
+        self.assertEqual(self.spool(self.second)["location_slot"], 101)
+        self.assertEqual(self.spool(self.second)["location"], "Storage · hylde 2")
+        self.assertEqual(self.spool(self.second)["active_slot"], "")
