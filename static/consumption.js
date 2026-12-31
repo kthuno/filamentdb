@@ -1,8 +1,11 @@
 import { t, th, getLocale } from './i18n.js';
 import { edit, load, loadUsage } from './actions.js';
-import { $, esc, formatPrintTime, notify, number, request, spoolIllustration } from './core.js';
+import { $, esc, formatPrintTime, notify, number, request } from './core.js';
 import { inventoryState, usageState } from './inventory-data.js';
 import { PrintEditor } from './prints.js';
+import { printStatusBadge } from './print-status.js';
+import { spoolOptionContent } from './spool-option.js';
+import { closeSpoolPickerPanel, handleSpoolPickerKeydown, openSpoolPickerPanel, spoolChoiceButton } from './spool-picker.js';
 import { dailyUsageTimeline, filterUsageGroups, groupUsage, normalizeUsageText, recentMonthlyUsage, sortUsageGroups, stockInputMax, usageDate, usageWasteReason, wasteReasons } from './usage-model.js';
 // Single-spool consumption and grouped usage history.
 let consumptionSpoolId = null;
@@ -12,22 +15,39 @@ function preferredSpool(records, lastId) {
 }
 function rememberedSpool() { try { return Number(localStorage.getItem('last-consumption-spool')); } catch { return null; } }
 async function openConsumption(id) {
+  if ($('#consumption-save').disabled) return;
   const chosen = id ? inventoryState.spools.find(s => s.id === id) : preferredSpool(inventoryState.spools, rememberedSpool());
   if (!chosen) { notify(t("ui.tilfoej_en_spole_med_filament_foer_du_registrere_f747e4")); return; }
   if (chosen.archived) { edit(chosen.id); notify(t("ui.spolen_er_arkiveret_gendan_den_foer_ny_brug_3c3540")); return; }
   consumptionSpoolId = chosen.id;
   $('#consumption-form').reset();
   $('#consumption-error').textContent = '';
-  $('#consumption-spool').innerHTML = [...inventoryState.spools].sort((a,b) => Number(Boolean(b.active_slot)) - Number(Boolean(a.active_slot)) || b.id-a.id).map(s => `<option value="${s.id}" ${s.id === chosen.id ? 'selected' : ''}>${th("ui.g_5f8d76", {p2: esc(s.active_slot ? s.active_slot + ' · ' : ''), p3: esc(s.name), p4: esc(s.material), p5: number(s.remaining)})}</option>`).join('');
+  closeSpoolPickerPanel($('#consumption-spool-picker'), $('#consumption-choose-spool'), false);
   if (!$('#consumption-dialog').open) $('#consumption-dialog').showModal();
   await refreshConsumptionSpool();
 }
+function consumptionSpoolDetails(spool) {
+  return [`#${spool.id}`, spool.material, spool.color, spool.active_slot].filter(Boolean).join(' · ');
+}
+function renderConsumptionSpoolChoices() {
+  const locale = getLocale();
+  const terms = $('#consumption-spool-search').value.trim().toLocaleLowerCase(locale).split(/\s+/);
+  const spools = inventoryState.spools.filter(spool => {
+    const searchable = `${spool.name} ${consumptionSpoolDetails(spool)} ${spool.location || ''}`.toLocaleLowerCase(locale);
+    return !spool.archived && terms.every(term => searchable.includes(term));
+  }).sort((a,b) => Number(Boolean(b.active_slot)) - Number(Boolean(a.active_slot)) || b.id-a.id);
+  $('#consumption-spool-options').innerHTML = spools.map(spool => spoolChoiceButton(
+    spool.id, spoolOptionContent(spool, consumptionSpoolDetails(spool)),
+    {stock:`${number(spool.remaining)} ${t('ui.g_tilbage_3dfac7')}`, pressed:spool.id === consumptionSpoolId},
+  )).join('') || `<p role="status">${th('ui.ingen_spoler_matcher_8d4dc9')}</p>`;
+}
 async function refreshConsumptionSpool() {
-  const id = Number($('#consumption-spool').value);
+  const id = consumptionSpoolId;
   const spool = inventoryState.spools.find(s => s.id === id);
   if (!spool) return;
-  consumptionSpoolId = id;
-  $('#consumption-description').textContent = t("ui.g_tilbage_14d462", {p0: spool.name, p1: number(spool.remaining)});
+  $('#consumption-description').innerHTML = spoolOptionContent(
+    spool, consumptionSpoolDetails(spool), `${number(spool.remaining)} ${t('ui.g_tilbage_3dfac7')}`,
+  );
   $('#consumption-grams').max = stockInputMax(spool.remaining);
   $('#consumption-error').textContent = '';
   $('#consumption-history').textContent = t("ui.henter_historik_715369");
@@ -116,20 +136,8 @@ function renderPrintSpools(items) {
   return `<ul class="usage-print-spools">${items.map(item => {
     const transparent = item.transparency === 'transparent';
     const description = [item.material, item.color, transparent ? t('ui.transparent_aac7e8') : ''].filter(Boolean).join(' · ');
-    return `<li>
-      ${spoolIllustration(item)}
-      <span class="usage-spool-copy"><strong>${esc(item.name)}</strong><small>${esc(description)}</small><b>${number(item.grams, 2)} g</b></span>
-    </li>`;
+    return `<li>${spoolOptionContent(item, description, `${number(item.grams, 2)} g`)}</li>`;
   }).join('')}</ul>`;
-}
-
-function usagePrintStatus(status) {
-  return {
-    pending:['pending','ui.afventer_ecd979'],
-    in_progress:['in-progress','ui.igangvaerende_11ccd3'],
-    completed:['completed','ui.gennemfoert_183bb5'],
-    failed:['failed','ui.fejlet_2c98b9'],
-  }[status] || ['','ui.ikke_angivet_898bb9'];
 }
 
 let spoolHistoryRequest = 0;
@@ -150,12 +158,11 @@ export async function openSpoolPrintHistory(spool) {
     }
     const formatDate = new Intl.DateTimeFormat(getLocale(), {dateStyle:'medium', timeZone:'UTC'});
     content.innerHTML = `<ul class="spool-history-list">${history.map(({entry, grams}) => {
-      const [statusClass, statusKey] = usagePrintStatus(entry.print_status);
       const date = formatDate.format(new Date(`${entry.print_date}T00:00:00Z`));
       return `<li>
         ${entry.has_image ? `<img src="/api/prints/${Number(entry.print_id)}/image" alt="" loading="lazy">` : ''}
         <div><strong>${esc(entry.project_name)}</strong><div class="spool-history-meta">
-          <time datetime="${esc(entry.print_date)}">${esc(date)}</time><span class="print-status ${statusClass}">${th(statusKey)}</span>
+          <time datetime="${esc(entry.print_date)}">${esc(date)}</time>${printStatusBadge(entry.print_status)}
         </div></div>
         <b class="${entry.print_status === 'failed' ? 'spool-history-waste' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(grams)}) : `${number(grams)} g`}</b>
       </li>`;
@@ -171,12 +178,11 @@ function openTimelinePrint(printId) {
   if (!entry) return;
   const date = new Intl.DateTimeFormat(getLocale(), {dateStyle:'long', timeZone:'UTC'})
     .format(new Date(`${entry.print_date}T00:00:00Z`));
-  const [statusClass, statusKey] = usagePrintStatus(entry.print_status);
   $('#usage-print-title').textContent = entry.project_name;
   $('#usage-print-details').innerHTML = `
     <div class="usage-print-meta">
       <time datetime="${esc(entry.print_date)}">${esc(date)}</time>
-      <span class="print-status ${statusClass}">${th(statusKey)}</span>
+      ${printStatusBadge(entry.print_status)}
     </div>
     ${entry.has_image ? `<img class="usage-print-image" src="/api/prints/${printId}/image" alt="${th('ui.billede_af_e72c4a',{p2:esc(entry.project_name)})}">` : ''}
     <dl class="usage-print-facts">
@@ -208,7 +214,7 @@ function renderUsageHistory() {
     const entry = group.entry;
     if (group.waste) return `<article class="usage-record"><div><strong>${th("ui.spild_60336a", {p0: esc(wasteReasons[entry.waste_reason] || t("ui.andet_spild_26668b"))})}</strong><time>${th("ui.spoler_1b49fc", {p1: esc(entry.waste_date), p2: group.items.length})}</time>${entry.linked_project_name ? `<p>${th("ui.print_380d8b", {p0: esc(entry.linked_project_name)})}</p>` : ''}<p>${esc(entry.waste_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${group.items.map(item => `<p>${esc(item.name)} · ${esc(item.material)}: <b>${number(item.grams)} g</b></p>`).join('')}</details></div><div class="usage-record-action"><b>${number(group.grams)} g</b><button data-edit-waste="${entry.waste_id}">${th("ui.rediger_spild_89ed48")}</button><button class="danger" data-delete-waste="${entry.waste_id}">${th("ui.slet_spild_106f4b")}</button></div></article>`;
     if (!group.project) return `<article class="usage-record"><div><strong>${esc(entry.name)} · ${esc(entry.material)}</strong><small>${esc(entry.manufacturer)} · ${esc(entry.color || '')}</small><time>${esc(new Date(entry.created_at.replace(' ', 'T') + 'Z').toLocaleString(getLocale()))}</time><p>${esc(entry.note)}</p></div><div class="usage-record-action"><b>${number(entry.grams)} g</b><button data-delete-usage="${entry.id}" class="danger">${th("ui.slet_forbrug_bebf35")}</button></div></article>`;
-    return `<article class="usage-record" data-edit-print="${entry.print_id}" tabindex="0" aria-label="${th("ui.rediger_print_584172", {p1: esc(entry.project_name)})}"><div class="usage-print-content">${entry.has_image ? `<a href="/api/prints/${entry.print_id}/image" target="_blank" rel="noopener"><img class="print-thumbnail" src="/api/prints/${entry.print_id}/image" alt="${th("ui.billede_af_e72c4a", {p2: esc(entry.project_name)})}" loading="lazy"></a>` : ''}<div class="usage-print-text"><strong>${esc(entry.project_name)}</strong><span class="print-status ${entry.print_status === 'failed' ? 'failed' : entry.print_status === 'in_progress' ? 'in-progress' : entry.print_status === 'pending' ? 'pending' : 'completed'}">${entry.print_status === 'failed' ? th("ui.fejlet_2c98b9") : entry.print_status === 'in_progress' ? th("ui.igangvaerende_11ccd3") : entry.print_status === 'pending' ? th("ui.afventer_ecd979") : th("ui.gennemfoert_183bb5")}</span><time>${th("ui.spoler_printtid_9f27e0", {p6: esc(entry.print_date), p7: group.items.length, p8: esc(formatPrintTime(entry.duration_minutes))})}</time><p>${esc(entry.project_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${renderPrintSpools(group.items)}</details></div></div><div class="usage-record-action"><b class="${entry.print_status === 'failed' ? 'usage-waste-amount' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(group.grams, 2)}) : `${number(group.grams)} g`}</b><button data-delete-print="${entry.print_id}" class="danger">${th("ui.slet_print_f7524c")}</button></div></article>`;
+    return `<article class="usage-record" data-edit-print="${entry.print_id}" tabindex="0" aria-label="${th("ui.rediger_print_584172", {p1: esc(entry.project_name)})}"><div class="usage-print-content">${entry.has_image ? `<a href="/api/prints/${entry.print_id}/image" target="_blank" rel="noopener"><img class="print-thumbnail" src="/api/prints/${entry.print_id}/image" alt="${th("ui.billede_af_e72c4a", {p2: esc(entry.project_name)})}" loading="lazy"></a>` : ''}<div class="usage-print-text"><strong>${esc(entry.project_name)}</strong>${printStatusBadge(entry.print_status, 'completed')}<time>${th("ui.spoler_printtid_9f27e0", {p6: esc(entry.print_date), p7: group.items.length, p8: esc(formatPrintTime(entry.duration_minutes))})}</time><p>${esc(entry.project_note)}</p><details><summary>${th("ui.vis_forbrug_pr_spole_4b0f55")}</summary>${renderPrintSpools(group.items)}</details></div></div><div class="usage-record-action"><b class="${entry.print_status === 'failed' ? 'usage-waste-amount' : ''}">${entry.print_status === 'failed' ? th('usage.waste_amount', {grams:number(group.grams, 2)}) : `${number(group.grams)} g`}</b><button data-delete-print="${entry.print_id}" class="danger">${th("ui.slet_print_f7524c")}</button></div></article>`;
   }).join('') : `<p>${usageState.entries.length ? th("ui.ingen_registreringer_matcher_filtrene_c0779f") : th("ui.intet_materialeforbrug_registreret_endnu_ba09d7")}</p>`;
 }
 
@@ -219,24 +225,48 @@ function initConsumption() {
       if (link) link.hidden = true;
     }
   }, true);
-  $('#consumption-spool').onchange = refreshConsumptionSpool;
+  const picker = $('#consumption-spool-picker');
+  const chooseSpool = $('#consumption-choose-spool');
+  const search = $('#consumption-spool-search');
+  chooseSpool.onclick = () => {
+    if (picker.hidden) openSpoolPickerPanel(picker, search, renderConsumptionSpoolChoices, chooseSpool);
+    else closeSpoolPickerPanel(picker, chooseSpool);
+  };
+  search.oninput = renderConsumptionSpoolChoices;
+  picker.onkeydown = event =>
+    handleSpoolPickerKeydown(event, search, () => closeSpoolPickerPanel(picker, chooseSpool));
+  $('#consumption-spool-options').onclick = event => {
+    const option = event.target.closest('[data-spool-choice]');
+    if (!option || chooseSpool.disabled) return;
+    const id = Number(option.dataset.spoolChoice);
+    if (!inventoryState.spools.some(spool => spool.id === id && !spool.archived)) return;
+    consumptionSpoolId = id;
+    closeSpoolPickerPanel(picker, chooseSpool, false);
+    return refreshConsumptionSpool();
+  };
   $('#quick-consume').onclick = () => openConsumption();
-  $('#active-spools').onclick = event => { const button = event.target.closest('[data-consume]'); if(button) openConsumption(Number(button.dataset.consume)); };
+  $('#active-spools').onclick = event => {
+    const button = event.target.closest('[data-consume]');
+    if (button) return openConsumption(Number(button.dataset.consume));
+  };
   $('#consumption-close').onclick = $('#consumption-cancel').onclick = () => { consumptionSpoolId = null; $('#consumption-dialog').close(); };
   $('#consumption-form').onsubmit = async event => {
     event.preventDefault();
+    if (consumptionSpoolId === null || $('#consumption-save').disabled) return;
+    const id = consumptionSpoolId;
     $('#consumption-save').disabled = true;
-    $('#consumption-spool').disabled = true;
+    chooseSpool.disabled = true;
+    closeSpoolPickerPanel(picker, chooseSpool, false);
     $('#consumption-error').textContent = '';
     try {
-      await request(`/api/filaments/${consumptionSpoolId}/consumption`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({grams: Number($('#consumption-grams').value), note: $('#consumption-note').value})});
-      try { localStorage.setItem('last-consumption-spool', String(consumptionSpoolId)); } catch {}
+      await request(`/api/filaments/${id}/consumption`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({grams: Number($('#consumption-grams').value), note: $('#consumption-note').value})});
+      try { localStorage.setItem('last-consumption-spool', String(id)); } catch {}
       $('#consumption-dialog').close();
       consumptionSpoolId = null;
       await Promise.all([load(), loadUsage()]);
       notify(t("ui.forbrug_registreret_restvaegten_er_opdateret_b0cc94"));
     } catch (error) { $('#consumption-error').textContent = error.message; }
-    finally { $('#consumption-save').disabled = false; $('#consumption-spool').disabled = false; }
+    finally { $('#consumption-save').disabled = false; chooseSpool.disabled = false; }
   };
   for (const selector of usageFilterSelectors) $(selector).addEventListener('input', renderUsageHistory);
   $('#usage-reset').onclick = () => { for (const selector of usageFilterSelectors) $(selector).value = ''; $('#usage-sort').value = 'date'; $('#usage-direction').value = 'desc'; renderUsageHistory(); };

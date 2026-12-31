@@ -3,6 +3,8 @@ import { $, esc, compareLocations } from './core.js';
 import { t, th } from './i18n.js';
 import { inventoryState } from './inventory-data.js';
 import { filterLabelSpools } from './label-list-model.js';
+import { spoolOptionContent } from './spool-option.js';
+import { spoolChoiceButton } from './spool-picker.js';
 import { PRINT_PRESETS } from './printer-definitions.js';
 import { DESIGN_LIMIT } from './label-design.js';
 import { printErrorCode } from './printer-transport.js';
@@ -13,6 +15,7 @@ import { monochromePixels, previewPixels } from './label-raster.js';
 
 const templateImportVersions=new Map();
 let templatePreviewVersion=0,templateLoadVersion=0;
+let templatePreviewSpoolId=null;
 let templateProfileForSpool=async()=>({});
 function browserTemplate(size) {
   try {if(globalThis.localStorage)return readLabelTemplate(size,globalThis.localStorage);}catch {}
@@ -36,14 +39,15 @@ function templateVariableGuide() {
   $('#label-template-variables').innerHTML=`<table><thead><tr><th>${th('templates.variable')}</th><th>${th('templates.meaning')}</th></tr></thead><tbody>${TEMPLATE_VARIABLES.map(name=>`<tr><td><code>$${name}$</code></td><td>${th(`templates.var_${name}`)}</td></tr>`).join('')}</tbody></table>`;
 }
 function populateTemplatePreviewSpools() {
-  const select=$('#label-template-spool'),current=select.value;
   const spools=filterLabelSpools([...inventoryState.spools].sort(compareLocations),{search:$('#label-template-preview-search').value});
-  select.innerHTML=spools.map(spool=>`<option value="${spool.id}">#${spool.id} · ${esc(spool.name)} · ${esc(spool.color||spool.material)}</option>`).join('');
-  select.value=spools.some(spool=>String(spool.id)===current)?current:spools.length?String(spools[0].id):'';
-  select.disabled=!spools.length;
+  if (!spools.some(spool => spool.id === templatePreviewSpoolId)) templatePreviewSpoolId=spools[0]?.id ?? null;
+  $('#label-template-spool-options').innerHTML=spools.map(spool => {
+    const details=[`#${spool.id}`, spool.material, spool.color, spool.location].filter(Boolean).join(' · ');
+    return spoolChoiceButton(spool.id, spoolOptionContent(spool, details), {pressed:spool.id === templatePreviewSpoolId});
+  }).join('') || `<p role="status">${th('ui.ingen_spoler_matcher_8d4dc9')}</p>`;
 }
 async function renderTemplatePreviews() {
-  const version=++templatePreviewVersion,spool=inventoryState.spools.find(item=>String(item.id)===$('#label-template-spool').value);
+  const version=++templatePreviewVersion,spool=inventoryState.spools.find(item=>item.id===templatePreviewSpoolId);
   for(const size of Object.keys(PRINT_PRESETS)) {
     const card=$('#label-template-cards').querySelector(`[data-label-template="${size}"]`);if(!card)continue;
     card.querySelector('[data-template-preview]').hidden=true;
@@ -121,7 +125,17 @@ export function initLabelTemplateSettings({getProfileForSpool=async()=>({})}={})
     if(expanded){templateVariableGuide();await reloadTemplateSettings();}else {++templateLoadVersion;++templatePreviewVersion;}
   };
   $('#label-template-reload').onclick=reloadTemplateSettings;
-  $('#label-template-spool').onchange=renderTemplatePreviews;
+  const spoolOptions=$('#label-template-spool-options');
+  spoolOptions.onclick=event=>{
+    const option=event.target.closest('[data-spool-choice]');
+    if (!option) return;
+    const id=Number(option.dataset.spoolChoice);
+    if (id === templatePreviewSpoolId) return;
+    spoolOptions.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+    option.setAttribute('aria-pressed','true');
+    templatePreviewSpoolId=id;
+    return renderTemplatePreviews();
+  };
   $('#label-template-preview-search').oninput=()=>{populateTemplatePreviewSpools();return renderTemplatePreviews();};
   $('#label-template-cards').onchange=importTemplateFile;$('#label-template-cards').onclick=useTemplateSetting;
 }

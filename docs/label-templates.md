@@ -49,8 +49,8 @@ repeatably on SQLite and MySQL using existing schema privileges; no additional
 infrastructure or database grants are required. Individual spool edits and the
 preferred size remain browser-local and are outside database backups.
 
-Choose or search for a spool in template settings to preview all three sizes
-with its current data and permanent QR link. Previews use the same renderer and
+Search or choose a spool in the graphical picker in template settings to preview
+all three sizes with its current data and permanent QR link. Previews use the same renderer and
 monochrome conversion as the print editor; an unconfigured size shows the built-in
 layout. These previews do not include browser-local individual design overrides.
 

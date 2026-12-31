@@ -25,6 +25,9 @@ The frontend uses JavaScript ES modules with explicit imports/exports, without T
 | Frontend file | Responsibility |
 |---|---|
 | `core.js` | Shared DOM, formatting, URL, and HTTP helpers |
+| `spool-option.js` | Compact spool and filament product presentation for pickers, print editing, and consumption history |
+| `spool-picker.js` | Spool and product choices, plus shared search panel and keyboard behavior |
+| `print-status.js` | Localized print status badges for dashboard and history views |
 | `i18n.js` | Language catalogs, translation, locale, and language selector |
 | `actions.js` | Coordinator callbacks without imports back into the app |
 | `inventory-data.js` | Shared inventory and consumption snapshots; fetching without rendering |
@@ -120,7 +123,7 @@ native accessible progress elements. Telemetry updates never reload inventory
 or change registered print history. Danish and English catalogs include all
 new interface text. Visual verification is performed by the owner.
 
-AMS device illustrations are owned by the pure `ams-graphics.js` module and
+AMS device illustrations and shared slot content are owned by `ams-graphics.js` and
 shared by Printer and Locations. Single-slot units use the narrow cabinet;
 multi-slot units use the wide cabinet. Shared `.ams-graphic` styling preserves
 the same proportions at page-specific sizes. Individual spool illustrations

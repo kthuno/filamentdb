@@ -1,7 +1,8 @@
-import { amsGraphic } from './ams-graphics.js';
-import { t, th, getLocale } from './i18n.js';
+import { amsGraphic, amsSlotContent } from './ams-graphics.js';
+import { t, th } from './i18n.js';
 import { edit, load } from './actions.js';
 import { $, compareLocationNames, esc, notify, number, request, spoolIllustration } from './core.js';
+import { locationSpoolContent, renderLocationSpoolPicker } from './spool-picker.js';
 import { inventoryState } from './inventory-data.js';
 import { savedMappings } from './printer-sync.js';
 // Location views, free capacity and spool placement fields.
@@ -76,7 +77,17 @@ function renderAmsLocation(place) {
   return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device ${count === 4 ? 'ams-pro-device' : 'ams-ht-device'}${occupied ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title">${amsGraphic(count === 1)}<div><span class="ams-model">${esc(locationKind(place.kind))}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${th("ui.pladser_optaget_aef793", {p6: occupied, p7: count})}</span></div><div class="ams-slots${count === 1 ? ' ams-single' : ''}">${occupants.map((spool,index) => {
     const color = spool && /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
     const percent = spool ? Math.max(0,Math.min(100,spool.remaining/spool.weight*100 || 0)) : 0;
-    const content = `<span class="ams-slot-top"><span>${th("ui.slot_15ba7f", {p0: index+1})}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.i_brug_460df7") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-reel${spool ? '' : ' ams-reel-empty'}${spool?.transparency === 'transparent' ? ' ams-reel-transparent' : ''}" aria-hidden="true"></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.plads_til_en_spole_01a297")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.klar_til_naeste_filament_33bec4")}</span>${spool ? `<span class="ams-slot-weight">${number(spool.remaining)} <small>${th("ui.g_d5ad14", {p1: number(spool.weight)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span><span class="ams-slot-hint">${locationIcon('select')}</span>` : `<span class="ams-slot-hint">${locationIcon('select')}</span>`}`;
+    const content = amsSlotContent({
+      labelHtml: th("ui.slot_15ba7f", {p0:index+1}),
+      stateHtml: th(!spool ? "ui.ledig_e5fe00" : spool.remaining > 0 ? "ui.i_brug_460df7" : "ui.tom_spole_f9d5ba"),
+      name: spool ? spool.name : t("ui.plads_til_en_spole_01a297"),
+      detail: spool ? `${spool.material ?? ''} · ${spool.color || t("ui.ingen_farve_angivet_930385")}` : t("ui.klar_til_naeste_filament_33bec4"),
+      vacant: !spool,
+      transparent: spool?.transparency === 'transparent',
+      weightHtml: spool ? `${number(spool.remaining)} <small>${th("ui.g_d5ad14", {p1:number(spool.weight)})}</small>` : null,
+      percent,
+      actionHtml: locationIcon('select'),
+    });
     return `<div class="ams-slot-container"><button type="button" class="ams-slot${!spool ? ' ams-slot-vacant' : spool.remaining > 0 ? '' : ' ams-slot-depleted'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="${index+1}" aria-label="${th("ui.vaelg_spole_til_8c6260", {p4: esc(locationLabel(place,index+1))})}">${content}</button>${locationSpoolEdit(spool)}</div>`;
   }).join('')}</div><div class="location-actions ams-device-actions">${locationAction('refresh', th('locations.ams_update'), `aria-haspopup="dialog" data-sync-ams="${place.id}"`)}${locationRecordActions(place)}</div></article>`;
 }
@@ -205,14 +216,6 @@ let contentOpenVersion = 0;
 function contentOccupant() {
   return inventoryState.spools.find(spool => spool.location_id === contentLocationId && spool.location_slot === Number($('#location-content-slot').value));
 }
-function locationSpoolCopy(spool) {
-  const details = [`#${spool.id}`, spool.material, spool.color,
-    spool.transparency === 'transparent' ? t('ui.transparent_aac7e8') : '',
-    spool.location || t('ui.lager_378168')].filter(Boolean).join(' · ');
-  return `<span class="location-spool-copy"><strong>${esc(spool.name)}</strong><small>${esc(details)}</small>
-    <small>${number(spool.remaining)} ${th('ui.g_tilbage_3dfac7')}</small></span>`;
-}
-
 function updateContentDescription() {
   const current = contentOccupant();
   const selected = inventoryState.spools.find(spool => spool.id === selectedContentId);
@@ -223,34 +226,15 @@ function updateContentDescription() {
   $('#location-content-save').disabled = contentBusy || selectedContentId === expectedContentId;
 }
 
-function locationSpoolOptions(spools, search, selected, name) {
-  const query = search.trim().toLocaleLowerCase(getLocale());
-  const terms = query ? query.split(/\s+/) : [];
-  const matches = spools.filter(spool => {
-    if (spool.archived) return false;
-    const searchable = [spool.id, spool.name, spool.manufacturer, spool.material,
-      spool.color, spool.location || t('ui.lager_378168')].join(' ').toLocaleLowerCase(getLocale());
-    return terms.every(term => searchable.includes(term));
-  });
-  const retained = spools.find(spool => !spool.archived && spool.id === selected);
-  const records = [...matches];
-  if (retained && !records.includes(retained)) records.push(retained);
-  records.sort((a,b) => a.name.localeCompare(b.name, getLocale(), {numeric:false}) || a.id-b.id);
-  return {
-    status: query ? (matches.length ? t('ui.spoler_9cc3c1', {p0:matches.length}) : t('locations.no_search_matches')) : '',
-    markup: records.map(spool => `
-      <label class="location-spool-choice">
-        <input type="radio" name="${name}" value="${spool.id}" ${spool.id === selected ? 'checked' : ''}>
-        ${spoolIllustration(spool)}${locationSpoolCopy(spool)}
-      </label>`).join(''),
-  };
-}
-
 function renderContentOptions() {
-  const options = locationSpoolOptions(inventoryState.spools,
-    $('#location-content-search').value, selectedContentId, 'location-content-choice');
-  $('#location-content-results').textContent = options.status;
-  $('#location-content-spool').innerHTML = options.markup;
+  renderLocationSpoolPicker({
+    spools: inventoryState.spools,
+    search: $('#location-content-search').value,
+    selected: selectedContentId,
+    name: 'location-content-choice',
+    results: $('#location-content-results'),
+    options: $('#location-content-spool'),
+  });
   $('#location-content-clear').checked = selectedContentId === null;
   updateContentDescription();
 }
@@ -261,7 +245,7 @@ function selectContentSlot() {
   expectedContentId = current?.id ?? null;
   selectedContentId = expectedContentId;
   $('#location-content-current').innerHTML = current
-    ? `${spoolIllustration(current)}${locationSpoolCopy(current)}`
+    ? locationSpoolContent(current)
     : `<p>${th('ui.pladsen_er_ledig_37e725')}</p>`;
   renderContentOptions();
 }
@@ -389,13 +373,13 @@ async function openAmsPlacements(identity) {
           </p>
           <div class="ams-review-current">
             <strong>${th('locations.current_content')}</strong>
-            <div class="ams-review-spool">${current ? spoolIllustration(current) + locationSpoolCopy(current) : esc(currentName)}</div>
+            <div class="ams-review-spool">${current ? locationSpoolContent(current) : esc(currentName)}</div>
           </div>
           ${recommended !== null ? `<div class="ams-review-recommendation"><strong>${th('locations.ams_recommendation')}</strong>
-            <div class="ams-review-spool">${defaults[index] === null ? keep : suggestedSpool ? spoolIllustration(suggestedSpool) + locationSpoolCopy(suggestedSpool) : clear}</div>
+            <div class="ams-review-spool">${defaults[index] === null ? keep : suggestedSpool ? locationSpoolContent(suggestedSpool) : clear}</div>
           </div>` : row.occupied === true ? `<p class="ams-review-report">${th('locations.ams_no_recommendation')}</p>` : ''}
           ${selected !== defaults[index] ? `<div class="ams-review-proposed"><strong>${th('locations.ams_proposed')}</strong>
-            <div class="ams-review-spool">${selected === null ? keep : chosenSpool ? spoolIllustration(chosenSpool) + locationSpoolCopy(chosenSpool) : clear}</div>
+            <div class="ams-review-spool">${selected === null ? keep : chosenSpool ? locationSpoolContent(chosenSpool) : clear}</div>
           </div>` : ''}
         </section>`;
       }).join('');
@@ -406,12 +390,16 @@ async function openAmsPlacements(identity) {
       const selected = selections[activeSlot];
       const keep = row.filament_name || t('locations.ams_empty');
       const occupied = row.occupied === true;
-      const options = locationSpoolOptions(occupied ? spools.filter(spool => spool.id !== row.filament_id) : [],
-        search.value, selected, 'ams-spool-choice');
+      renderLocationSpoolPicker({
+        spools: occupied ? spools.filter(spool => spool.id !== row.filament_id) : [],
+        search: search.value,
+        selected,
+        name: 'ams-spool-choice',
+        results: $('#ams-placement-results'),
+        options: $('#ams-placement-options'),
+      });
       $('#ams-placement-picker-title').textContent = t('locations.ams_choose_slot', {slot:row.location_slot});
       $('#ams-placement-search-field').hidden = !occupied;
-      $('#ams-placement-results').textContent = options.status;
-      $('#ams-placement-options').innerHTML = options.markup;
       $('#ams-placement-keep-label').textContent = t('locations.ams_keep', {spool:keep});
       $('#ams-placement-keep').checked = selected === null;
       $('#ams-placement-clear-label').hidden = occupied;

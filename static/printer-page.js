@@ -1,5 +1,5 @@
 import { initPrinterSync, inventorySpoolForPrinterSlot, openPrinterSync } from './printer-sync.js';
-import { amsGraphic } from './ams-graphics.js';
+import { amsGraphic, amsSlotContent } from './ams-graphics.js';
 import { $, esc, number, formatPrintTime } from './core.js';
 import { t, th, getLanguage, getLocale } from './i18n.js';
 
@@ -125,12 +125,16 @@ function printerMarkup(data, failed = false) {
     const state = empty ? th('printer.empty') : loaded ? th('ui.i_brug_460df7') : th('printer.unknown_slot');
     const description = !empty && slot.description !== slot.material ? slot.description : '';
     return `<article class="ams-slot printer-slot${empty ? ' ams-slot-vacant' : ''}${feeding ? ' is-feeding' : ''}" style="--filament:${color}">
-      <div class="ams-slot-top"><span>${th('printer.slot', {id:esc(id)})}</span><span class="ams-slot-state${loaded ? '' : ' printer-slot-muted'}">${feeding ? th('printer.feeding') : state}</span></div>
-      <span class="ams-reel${empty || !loaded ? ' ams-reel-empty' : ''}" aria-hidden="true"></span>
-      <strong class="ams-slot-name">${esc(label)}</strong>
-      ${description ? `<span class="ams-slot-detail">${esc(description)}</span>` : ''}
-      <span class="ams-slot-weight">${remaining === null ? missing() : `≈ ${value(remaining, ' %')}`}</span>
-      <span class="ams-slot-bar" aria-hidden="true"><span style="width:${remaining ?? 0}%"></span></span>
+      ${amsSlotContent({
+        labelHtml: th('printer.slot', {id:esc(id)}),
+        stateHtml: feeding ? th('printer.feeding') : state,
+        name: label,
+        detail: description,
+        vacant: !loaded,
+        muted: !loaded,
+        weightHtml: remaining === null ? missing() : `≈ ${value(remaining, ' %')}`,
+        percent: remaining ?? 0,
+      })}
     </article>`;
   }).join('')}</div></section>`).join('') || `<section class="printer-section"><p>${th('printer.no_ams')}</p></section>`;
   let stamp = t('printer.no_telemetry');

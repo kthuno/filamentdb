@@ -428,9 +428,11 @@ test('print editing offers the previous consumption even on an empty spool', () 
   assert.match(nodes.get('#print-items').innerHTML, /max="1000"/);
   assert.match(nodes.get('#print-items').innerHTML, /value="1000"/);
   vm.runInContext('printDraft.items = []; renderPrintCandidates()', context);
-  assert.match(nodes.get('#print-spool').innerHTML, /data-pick-print-spool="81"/);
+  assert.match(nodes.get('#print-spool').innerHTML, /data-spool-choice="81"/);
+  assert.match(nodes.get('#print-spool').innerHTML, /class="print-spool-stock">1\.000 g til rådighed<\/span>/);
   vm.runInContext('printDraft.originalItems = []; renderPrintCandidates()', context);
-  assert.doesNotMatch(nodes.get('#print-spool').innerHTML, /data-pick-print-spool="81"/);
+  assert.doesNotMatch(nodes.get('#print-spool').innerHTML, /data-spool-choice="81"/);
+  assert.equal(nodes.get('#print-spool').innerHTML, '<p>Ingen spoler matcher</p>');
 });
 
 test('usage statistics count project lines once, use print dates and combine rolls', () => {
@@ -551,8 +553,8 @@ test('print again copies saved data into a new draft with current stock and repl
     nodes.get('#print-items').onclick({target:{closest:selector => selector === '[data-replace-print-spool]' ? {dataset:{replacePrintSpool:'81'}} : null}});
     assert.equal(nodes.get('#print-spool-picker').hidden,false);
     assert.match(nodes.get('#print-spool').innerHTML,/--spool-color:#2196f3/);
-    assert.doesNotMatch(nodes.get('#print-spool').innerHTML,/data-pick-print-spool="81"/);
-    nodes.get('#print-spool').onclick({target:{closest:() => ({dataset:{pickPrintSpool:'82'}})}});
+    assert.doesNotMatch(nodes.get('#print-spool').innerHTML,/data-spool-choice="81"/);
+    nodes.get('#print-spool').onclick({target:{closest:() => ({dataset:{spoolChoice:'82'}})}});
     assert.equal(nodes.get('#print-spool-picker').hidden,true);
     assert.match(nodes.get('#print-items').innerHTML,/--spool-color:#2196f3/);
     assert.equal(vm.runInContext('printDraft.items[0].filament_id',context),82);
@@ -571,8 +573,8 @@ test('print again copies saved data into a new draft with current stock and repl
     nodes.get('#print-add').onclick();
     nodes.get('#print-search').value = 'ny rulle';
     nodes.get('#print-search').oninput();
-    assert.match(nodes.get('#print-spool').innerHTML,/data-pick-print-spool="82"/);
-    nodes.get('#print-spool').onclick({target:{closest:() => ({dataset:{pickPrintSpool:'82'}})}});
+    assert.match(nodes.get('#print-spool').innerHTML,/data-spool-choice="82"/);
+    nodes.get('#print-spool').onclick({target:{closest:() => ({dataset:{spoolChoice:'82'}})}});
     assert.equal(vm.runInContext('printDraft.items[1].filament_id',context),82);
     assert.equal(vm.runInContext('printDraft.items[1].grams',context),'');
     assert.equal(vm.runInContext('repeatRequests.some(call => call.options?.method)',context),false);

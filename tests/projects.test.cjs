@@ -57,7 +57,7 @@ test('starting a project prepares a new print without choosing spools or posting
   await node('#print-form').onsubmit({preventDefault(){}});
   assert.equal(vm.runInContext('projectCalls.length',context),0);
   node('#print-items').onclick({target:{closest:selector => selector === '[data-replace-print-spool]' ? {dataset:{replacePrintSpool:'-1'}} : null}});
-  node('#print-spool').onclick({target:{closest:() => ({dataset:{pickPrintSpool:'8'}})}});
+  node('#print-spool').onclick({target:{closest:() => ({dataset:{spoolChoice:'8'}})}});
   assert.equal(vm.runInContext('printDraft.items[0].grams',context),103.04);
   await node('#print-form').onsubmit({preventDefault(){}});
   const call=JSON.parse(vm.runInContext('JSON.stringify(projectCalls[0])',context));
@@ -140,14 +140,15 @@ test('project product choices preserve a product after its last spool is removed
   button.dataset.projectProduct = '0';
   click('[data-project-product]', button);
   assert.equal(node('#project-product-picker').hidden,false);
-  assert.match(node('#project-product-options').innerHTML,/aria-pressed="true"/);
+  assert.match(node('#project-product-options').innerHTML,/data-spool-choice="0" aria-pressed="true"/);
+  assert.match(node('#project-product-options').innerHTML,/data-spool-choice="" aria-pressed="false"/);
   node('#project-product-search').value='missing';
   node('#project-product-search').oninput();
-  assert.doesNotMatch(node('#project-product-options').innerHTML,/data-pick-project-product="0"/);
-  click('[data-pick-project-product]',{dataset:{pickProjectProduct:''}});
+  assert.doesNotMatch(node('#project-product-options').innerHTML,/data-spool-choice="0"/);
+  click('[data-spool-choice]',{dataset:{spoolChoice:''}});
   assert.equal(vm.runInContext('activeProjectPlate().material_choices[0]',context),null);
   click('[data-project-product]',button);
-  click('[data-pick-project-product]',{dataset:{pickProjectProduct:'0'}});
+  click('[data-spool-choice]',{dataset:{spoolChoice:'0'}});
   vm.runInContext('rememberProjectPlate()',context);
   assert.equal(vm.runInContext('activeProjectPlate().material_choices[0].product_id',context),'P1');
   assert.equal(node('#project-product-picker').hidden,true);
