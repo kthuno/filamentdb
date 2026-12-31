@@ -82,6 +82,7 @@ test('live job shows finish, phase, nozzle, active AMS and fan speeds',async()=>
   assert.match(output,/Venstre · 0,6 mm · Hærdet stål/);
   assert.match(output,/<strong>AMS 2 Pro · Slot 1<\/strong>/);
   assert.equal((output.match(/is-feeding/g)||[]).length,1);
+  assert.match(output,/class="ams-slot printer-slot is-feeding"[^]*?class="ams-slot-name">PETG<[^]*?class="ams-slot-weight">≈ 94 %<[^]*?width:94%/);
   assert.match(output,/Hastighedstilstand<\/span><strong>Sport/);
   assert.match(output,/<meter min="0" max="100" value="0" aria-label="Emnekøling"/);
   assert.match(output,/<meter min="0" max="100" value="60" aria-label="Hjælpeblæser"/);

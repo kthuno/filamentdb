@@ -70,6 +70,8 @@ test('card background chooses a free slot and selection writes only on save',asy
   assert.equal(requests.length,0);
   assert.doesNotMatch(node('#location-content-spool').innerHTML,/Archived/);
   assert.match(node('#location-content-spool').innerHTML,/usage-spool-icon is-transparent[^>]*--spool-color:#345ee1/);
+  assert.match(node('#location-content-spool').innerHTML,
+    /class="spool-option-copy"><strong>Replacement<\/strong><small>#2 · PETG · Transparent · Box<\/small><small>750 g tilbage<\/small>/i);
   node('#location-content-choices').onchange({target:{name:'location-content-choice',value:'2'}});
   assert.match(node('#location-content-change').textContent,/Box/);
   await node('#location-content-form').onsubmit({preventDefault(){}});
@@ -211,4 +213,22 @@ test('AMS review recommends keeping a matching roll and explains missing color m
   await vm.runInContext('openAmsPlacements(5)',context);
   assert.match(node('#ams-placement-slots').innerHTML,/Anbefaling[^]*Behold: Current[^]*Ingen matchende lagerspole/);
   assert.equal(node('#ams-placement-save').disabled,true);
+});
+
+test('the standalone spool picker counts matches and keeps a nonmatching selection', async () => {
+  const {namespace} = await loadFrontend(vm.createContext({Intl}), [], {
+    entry:'spool-picker.js', init:false,
+  });
+  const results = {textContent:''}, options = {innerHTML:''};
+  namespace.renderLocationSpoolPicker({
+    results, options, search:'blue pla', selected:2, name:'placement',
+    spools:[
+      {id:1, name:'Blue', material:'PLA', remaining:200},
+      {id:2, name:'Red', material:'PETG', remaining:300},
+      {id:3, name:'Blue archived', material:'PLA', archived:true},
+    ],
+  });
+  assert.equal(results.textContent, "× 1 spoler");
+  assert.match(options.innerHTML, /name="placement" value="2" checked/);
+  assert.doesNotMatch(options.innerHTML, /Blue archived/);
 });

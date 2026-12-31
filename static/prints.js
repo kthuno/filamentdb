@@ -1,6 +1,8 @@
 import { t, th, getLocale } from './i18n.js';
 import { load, loadProjects, loadUsage, offerCompletedProjectDeletion } from './actions.js';
-import { $, esc, formatPrintTime, notify, number, productLink, request, spoolIllustration, spoolOptionContent } from './core.js';
+import { $, esc, formatPrintTime, notify, number, productLink, request } from './core.js';
+import { spoolOptionContent } from './spool-option.js';
+import { closeSpoolPickerPanel, handleSpoolPickerKeydown, openSpoolPickerPanel, spoolChoiceButton } from './spool-picker.js';
 import { inventoryState } from './inventory-data.js';
 import { stockInputMax } from './usage-model.js';
 // Print and waste share one draft owner. Other features use PrintEditor.
@@ -24,24 +26,27 @@ function renderPrintCandidates() {
   const candidates = printCandidates(inventoryState.spools.map(spool => ({
     ...spool, remaining:printAvailable(spool),
   })), printDraft.items, $('#print-search').value);
-  $('#print-spool').innerHTML = candidates.map(spool => `
-    <button class="print-spool-option" type="button" data-pick-print-spool="${spool.id}">
-      ${spoolOptionContent(spool, printSpoolDetails(spool))}
-      <span class="print-spool-stock">${th('print_editor.available', {grams:number(spool.remaining)})}</span>
-    </button>`).join('') || `<p>${th('ui.ingen_spoler_matcher_8d4dc9')}</p>`;
+  $('#print-spool').innerHTML = candidates.map(spool => spoolChoiceButton(
+    spool.id, spoolOptionContent(spool, printSpoolDetails(spool)),
+    {stock:t('print_editor.available', {grams:number(spool.remaining)})},
+  )).join('') || `<p>${th('ui.ingen_spoler_matcher_8d4dc9')}</p>`;
+}
+
+function printSpoolPickerTrigger() {
+  return printDraft.pickerItem === null ? $('#print-add') : $(
+    `[data-replace-print-spool="${printDraft.pickerItem}"]`,
+  );
 }
 
 function openPrintSpoolPicker(identity = null) {
+  if (!$('#print-spool-picker').hidden) closePrintSpoolPicker();
   printDraft.pickerItem = identity;
-  $('#print-search').value = '';
   $('#print-picker-title').textContent = t(identity === null ? 'ui.tilfoej_spole_7dfa45' : 'print_editor.replace_spool');
-  $('#print-spool-picker').hidden = false;
-  renderPrintCandidates();
-  $('#print-search').focus();
+  openSpoolPickerPanel($('#print-spool-picker'), $('#print-search'), renderPrintCandidates, printSpoolPickerTrigger());
 }
 
-function closePrintSpoolPicker() {
-  $('#print-spool-picker').hidden = true;
+function closePrintSpoolPicker(restoreFocus = false) {
+  closeSpoolPickerPanel($('#print-spool-picker'), printSpoolPickerTrigger(), restoreFocus);
   printDraft.pickerItem = null;
 }
 
@@ -53,14 +58,14 @@ function renderPrintItems() {
     const title = spool ? spool.name : item.label || t('ui.vaelg_spole_til_projektet_fc4bf0');
     return `<div class="print-item">
       <div class="print-item-heading">
-        ${spoolIllustration(spool)}
-        <span class="print-spool-copy"><strong>${esc(title)}</strong>
-          <small>${spool ? esc(printSpoolDetails(spool)) : th('ui.estimat_fra_projektet_vaelg_en_konkret_spole_d7cbf3')}</small>
-          ${spool ? `<small class="print-spool-stock">${th('print_editor.available', {grams:number(printAvailable(spool))})}</small>` : ''}
-        </span>
+        ${spoolOptionContent(
+          spool || {name:title},
+          spool ? printSpoolDetails(spool) : t('ui.estimat_fra_projektet_vaelg_en_konkret_spole_d7cbf3'),
+          spool ? t('print_editor.available', {grams:number(printAvailable(spool))}) : '',
+        )}
       </div>
       <label class="print-item-grams">${th('ui.forbrug_g_da84fc')}<input type="number" required min="0.01" step="0.01" ${spool ? `max="${stockInputMax(printAvailable(spool))}"` : ''} value="${esc(item.grams)}" data-print-grams="${item.filament_id}"></label>
-      <button type="button" data-replace-print-spool="${item.filament_id}" aria-controls="print-spool-picker" aria-label="${th('ui.vaelg_spole_for_d9a6c5', {p3:esc(title)})}">${th(spool ? 'print_editor.replace_spool' : 'ui.vaelg_spole_a10fcd')}</button>
+      <button type="button" data-replace-print-spool="${item.filament_id}" aria-controls="print-spool-picker" aria-expanded="false" aria-label="${th('ui.vaelg_spole_for_d9a6c5', {p3:esc(title)})}">${th(spool ? 'print_editor.replace_spool' : 'ui.vaelg_spole_a10fcd')}</button>
       <button type="button" class="print-item-remove" data-print-remove="${item.filament_id}" aria-label="${th('ui.fjern_5f29cc', {p10:esc(title)})}">×</button>
     </div>`;
   }).join('');
@@ -287,23 +292,14 @@ function initPrints() {
   $('#waste-project').onchange = renderWasteProject;
   $('#print-search').oninput = renderPrintCandidates;
   $('#print-add').onclick = () => openPrintSpoolPicker();
-  function cancelPrintSpoolPicker() {
-    const trigger = printDraft.pickerItem === null ? $('#print-add') : $(`[data-replace-print-spool="${printDraft.pickerItem}"]`);
-    closePrintSpoolPicker();
-    trigger?.focus();
-  }
+  const cancelPrintSpoolPicker = () => closePrintSpoolPicker(true);
   $('#print-picker-cancel').onclick = cancelPrintSpoolPicker;
-  $('#print-spool-picker').onkeydown = event => {
-    if (event.key === 'Enter' && event.target === $('#print-search')) event.preventDefault();
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    cancelPrintSpoolPicker();
-  };
+  $('#print-spool-picker').onkeydown = event =>
+    handleSpoolPickerKeydown(event, $('#print-search'), cancelPrintSpoolPicker);
   $('#print-spool').onclick = event => {
-    const option = event.target.closest('[data-pick-print-spool]');
+    const option = event.target.closest('[data-spool-choice]');
     if (!option) return;
-    const id = Number(option.dataset.pickPrintSpool);
+    const id = Number(option.dataset.spoolChoice);
     const spool = inventoryState.spools.find(spool => spool.id === id);
     if (!spool || printAvailable(spool) <= 0 || printDraft.items.some(item => item.filament_id === id)) return;
     const item = printDraft.pickerItem === null

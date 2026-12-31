@@ -59,7 +59,7 @@ test('consumption timeline follows filters and opens a read-only print summary w
   assert.match(details,/PETG · Blue · Transparent/i);
   assert.match(details,/usage-spool-icon is-transparent[^>]*--spool-color:#2196f3/);
   assert.match(details,/--spool-color:#a9aabd/);
-  assert.match(details,/0,2 g/);
+  assert.match(details,/class="spool-option-copy"><strong>Stone<\/strong><small>PLA<\/small><small>0,2 g<\/small>/);
   assert.doesNotMatch(details,/display:none/);
   assert.match(ui.nodes.get('#usage-list').innerHTML,/<details>[^]*--spool-color:#2196f3/);
   assert.match(details,/&lt;Note&gt;/);

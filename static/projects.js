@@ -1,6 +1,8 @@
 import { t, th } from './i18n.js';
 import { loadFileArchive } from './actions.js';
-import { $, esc, formatPrintTime, notify, number, productLink, purchaseLabel, request, spoolOptionContent } from './core.js';
+import { $, esc, formatPrintTime, notify, number, productLink, purchaseLabel, request } from './core.js';
+import { spoolOptionContent } from './spool-option.js';
+import { closeSpoolPickerPanel, handleSpoolPickerKeydown, openSpoolPickerPanel, spoolChoiceButton } from './spool-picker.js';
 import { PrintEditor } from './prints.js';
 // Upcoming projects are estimates only. Inventory changes exclusively via the print form.
 let buildPlates = [];
@@ -177,18 +179,17 @@ function renderProjectProductOptions() {
   const options = projectProductOptions.map((product, option) => {
     const searchable = `${product.name} ${projectProductDetails(product)}`.toLocaleLowerCase();
     if (!searchable.includes(query)) return '';
-    return `<button type="button" class="print-spool-option" data-pick-project-product="${option}" aria-pressed="${Boolean(selected && planningKey(selected) === planningKey(product))}">${projectProductContent(product)}</button>`;
+    return spoolChoiceButton(option, projectProductContent(product), {
+      pressed: Boolean(selected && planningKey(selected) === planningKey(product)),
+    });
   }).join('');
-  $('#project-product-options').innerHTML = `<button type="button" class="print-spool-option" data-pick-project-product="" aria-pressed="${!selected}">${projectProductContent(null)}</button>`
+  $('#project-product-options').innerHTML = spoolChoiceButton('', projectProductContent(null), {pressed:!selected})
     + (options || `<p role="status">${th("projects.no_matching_filament")}</p>`);
 }
 function closeProjectProductPicker() {
   const picker = $('#project-product-picker');
   if (picker.hidden) return;
-  picker.hidden = true;
-  const trigger = $(`[data-project-product="${picker.dataset.line}"]`);
-  trigger.setAttribute('aria-expanded', 'false');
-  trigger.focus();
+  closeSpoolPickerPanel(picker, $(`[data-project-product="${picker.dataset.line}"]`));
 }
 function projectDemandSummary(project) {
   if (project.print_id != null) return '';
@@ -256,19 +257,15 @@ function initProjects() {
     if (trigger) {
       closeProjectProductPicker();
       picker.dataset.line = trigger.dataset.projectProduct;
-      picker.hidden = false;
-      trigger.setAttribute('aria-expanded', 'true');
       const search = $('#project-product-search');
-      search.value = '';
       search.oninput = renderProjectProductOptions;
-      renderProjectProductOptions();
-      search.focus();
+      openSpoolPickerPanel(picker, search, renderProjectProductOptions, trigger);
       return;
     }
-    const option = event.target.closest('[data-pick-project-product]');
+    const option = event.target.closest('[data-spool-choice]');
     if (option) {
       const index = Number(picker.dataset.line);
-      const value = option.dataset.pickProjectProduct;
+      const value = option.dataset.spoolChoice;
       const product = value === '' ? null : projectProductOptions[Number(value)];
       const plate = activeProjectPlate();
       plate.material_choices ??= [];
@@ -278,11 +275,9 @@ function initProjects() {
     } else if (event.target.closest('#project-product-cancel')) closeProjectProductPicker();
   };
   $('#project-details').onkeydown = event => {
-    if (event.key === 'Enter' && event.target === $('#project-product-search')) event.preventDefault();
-    if (event.key !== 'Escape' || $('#project-product-picker').hidden) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeProjectProductPicker();
+    if (!$('#project-product-picker').hidden) {
+      handleSpoolPickerKeydown(event, $('#project-product-search'), closeProjectProductPicker);
+    }
   };
   $('#project-archive-link').onclick = async event => {
     event.preventDefault();

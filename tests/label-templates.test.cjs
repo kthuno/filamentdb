@@ -159,9 +159,19 @@ test('template previews render all sizes with selected spool data, support searc
     assert.match(ui.card(size).querySelector('[data-template-preview-status]').textContent,/#42/);
   }
   assert.ok(ui.draws.some(text=>text.includes('Blå')));
-  ui.node('#label-template-preview-search').value='Second';await ui.node('#label-template-preview-search').oninput();
-  assert.equal(ui.node('#label-template-spool').value,'43');assert.ok(ui.draws.some(text=>text.includes('Red')));
+  const choices=ui.node('#label-template-spool-options');
+  assert.match(choices.innerHTML,/data-spool-choice="42" aria-pressed="true"[^]*usage-spool-icon[^]*#0000ff/);
+  const choice={dataset:{spoolChoice:'43'},setAttribute(name,value){this[name]=value;}};
+  await choices.onclick({target:{closest:()=>choice}});
+  assert.equal(choice['aria-pressed'],'true');
+  assert.equal(choices.querySelector('[aria-pressed="true"]')['aria-pressed'],'false');
+  for(const size of ['40x30','60x40','70x80'])assert.match(ui.card(size).querySelector('[data-template-preview-status]').textContent,/#43/);
+  assert.ok(ui.draws.some(text=>text.includes('Red')));
+  ui.node('#label-template-preview-search').value='Blue';await ui.node('#label-template-preview-search').oninput();
+  assert.match(choices.innerHTML,/data-spool-choice="42" aria-pressed="true"/);
+  assert.doesNotMatch(choices.innerHTML,/data-spool-choice="43"/);
   ui.node('#label-template-preview-search').value='no such spool';await ui.node('#label-template-preview-search').oninput();
+  assert.doesNotMatch(choices.innerHTML,/data-spool-choice/);
   for(const size of ['40x30','60x40','70x80'])assert.equal(ui.card(size).querySelector('[data-template-preview]').hidden,true);
 });
 
