@@ -28,7 +28,8 @@ test('occupied and free AMS slots and box cards offer selection with separate ed
   assert.equal((ams.match(/data-select-slot=/g)||[]).length,4);
   assert.match(ams,/class="location-record ams-device ams-pro-device"/);
   assert.match(ams,/data-select-location="5"/);
-  assert.match(ams,/data-open-spool="1">Redigér spole/);
+  assert.match(ams,/aria-label="Redigér spole"[^>]*data-open-spool="1"><svg[^>]*aria-hidden="true"><use href="#location-icon-edit"/);
+  assert.match(ams,/aria-label="Opdatér fra AMS"[^>]*data-sync-ams="5"><svg[^>]*><use href="#location-icon-refresh"/);
   let depth=0;
   for(const tag of ams.match(/<button\b[^>]*>|<\/button>/g)||[]) {
     depth+=tag.startsWith('</')?-1:1;
@@ -41,7 +42,7 @@ test('occupied and free AMS slots and box cards offer selection with separate ed
   assert.equal((ht.match(/data-select-slot=/g)||[]).length,1);
   const box=vm.runInContext('renderDryBoxLocation(inventoryState.locations[1])',context);
   assert.match(box,/data-select-slot="1"/);
-  assert.match(box,/data-open-spool="2">Redigér spole/);
+  assert.match(box,/aria-label="Redigér spole"[^>]*data-open-spool="2"><svg/);
 });
 test('shelves render colored spool illustrations for current and legacy placements',async()=>{
   const {context}=await fixture();
@@ -131,4 +132,83 @@ test('configured racks show separate shelves, free capacity and a selectable sec
   await node('#location-form').onsubmit({preventDefault(){}});
   assert.equal(requests[1].url, '/api/locations/9');
   assert.deepEqual(requests[1].body, {name:'Rack', kind:'shelf', shelf_count:2, spools_per_shelf:4});
+});
+test('AMS update proposes the lowest remaining matching rolls once and preserves unknown slots',async()=>{
+  const {context}=await fixture();
+  const result=vm.runInContext(`
+    const white = {material:'PLA',color_hex:'#ffffff',location_id:null};
+    const rollOptions = [
+      {id:11,...white,remaining:300},
+      {id:12,...white,remaining:125},
+      {id:13,...white,remaining:0},
+      {id:14,...white,remaining:25,archived:1},
+      {id:15,...white,remaining:25,location_id:5,location_slot:3},
+      {id:16,...white,remaining:75,color_hex:'#000000'},
+    ];
+    const report = {reported_material:'pla',reported_color:'#FFFFFF',occupied:true,location_id:5,filament_id:null};
+    JSON.stringify(suggestAmsPlacements([
+      report, report, {...report,occupied:null,filament_id:15},
+      {...report,occupied:false,filament_id:16},
+    ],rollOptions))
+  `,context);
+  assert.deepEqual(JSON.parse(result),[12,11,null,0]);
+});
+test('locations group both AMS models together and show only configured location types',async()=>{
+  const {context,node}=await fixture();
+  vm.runInContext(`
+    inventoryState.locations.push({id:9,name:'HT',kind:'ams_ht'});
+    renderLocations();
+  `,context);
+  const html=node('#location-list').innerHTML;
+  assert.match(html,/id="location-group-ams">AMS<\/h3>[^]*id="location-5"[^]*id="location-9"[^]*<\/section>[^]*id="location-group-boxes">Tørbokse<\/h3>[^]*id="location-6"/);
+  assert.doesNotMatch(html,/location-group-shelves/);
+  assert.match(node('#available-locations-list').innerHTML,/data-scroll-location="9"/);
+});
+test('AMS review uses searchable illustrated choices and applies only approved changes',async()=>{
+  const {context,node,requests}=await fixture();
+  const row = {profile_context:['printer-a',1], location_id:5, location_slot:1, occupied:true,
+    filament_id:1, filament_name:'Current', reported_material:'PETG', reported_color:'#345EE1'};
+  const unknown = {...row, location_slot:2, occupied:null, filament_id:null, filament_name:null};
+  context.localStorage = {getItem:()=>JSON.stringify([{unit_id:'0',location_id:5}])};
+  context.request = async (url,options)=>{
+    if (url === '/api/printers/status') return {enabled:true,printers:[{profile_id:'printer-a',connection:{status:'connected'}}]};
+    if (url === '/api/printers/compare') return {rows:[row,unknown]};
+    requests.push({url,body:JSON.parse(options.body)});
+  };
+  await vm.runInContext('openAmsPlacements(5)',context);
+  const fields = node('#ams-placement-slots');
+  assert.match(fields.innerHTML,/usage-spool-icon[^]*Current[^]*Anbefaling[^]*usage-spool-icon[^]*Replacement/);
+  assert.doesNotMatch(fields.innerHTML,/<select|data-ams-picker-slot="1"/);
+  assert.equal(node('#ams-placement-picker').hidden,true);
+  fields.onclick({target:{closest:()=>({dataset:{amsPickerSlot:'0'}})}});
+  assert.equal(node('#ams-placement-picker').hidden,false);
+  assert.match(node('#ams-placement-options').innerHTML,/value="2" checked[^]*usage-spool-icon is-transparent[^]*Replacement/);
+  assert.doesNotMatch(node('#ams-placement-options').innerHTML,/Archived|Current/);
+  node('#ams-placement-search').value = 'unknown term';
+  node('#ams-placement-search').oninput();
+  assert.match(node('#ams-placement-options').innerHTML,/value="2" checked/);
+  assert.match(node('#ams-placement-results').textContent,/Ingen spoler matcher/);
+  const choose = value => node('#ams-placement-picker').onchange({target:{name:'ams-spool-choice',value}});
+  choose('');
+  assert.equal(node('#ams-placement-save').disabled,true);
+  assert.match(fields.innerHTML,/Anbefaling[^]*Replacement[^]*Valgt ændring[^]*Behold: Current/);
+  choose('2');
+  assert.equal(requests.length,0);
+  await node('#ams-placement-form').onsubmit({preventDefault(){}});
+  assert.deepEqual(requests,[{url:'/api/printers/placements',body:{changes:[{row,filament_id:2,source:[6,1]}]}}]);
+});
+
+test('AMS review recommends keeping a matching roll and explains missing color matches',async()=>{
+  const {context,node}=await fixture();
+  const base = {profile_context:['printer-a',1],location_id:5,occupied:true,reported_material:'PLA'};
+  const rows = [
+    {...base,location_slot:1,filament_id:1,filament_name:'Current',reported_color:'#CA9F45'},
+    {...base,location_slot:2,filament_id:null,reported_color:'#FFFFFF'},
+  ];
+  context.localStorage = {getItem:()=>JSON.stringify([{unit_id:'0',location_id:5}])};
+  context.request = async url => url === '/api/printers/status'
+    ? {enabled:true,printers:[{profile_id:'printer-a',connection:{status:'connected'}}]} : {rows};
+  await vm.runInContext('openAmsPlacements(5)',context);
+  assert.match(node('#ams-placement-slots').innerHTML,/Anbefaling[^]*Behold: Current[^]*Ingen matchende lagerspole/);
+  assert.equal(node('#ams-placement-save').disabled,true);
 });

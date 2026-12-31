@@ -44,6 +44,8 @@ def save_filament(conn, payload, identity=None):
         or (old and old["location_kind"] in ("ams_2_pro", "ams_ht"))
     ):
         payload["active_slot"] = ""
+    if old and isinstance(payload, dict):
+        payload.setdefault("manually_in_use", bool(old["manually_in_use"]))
     data = validate(payload)
     if (
         old

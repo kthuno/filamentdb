@@ -160,4 +160,4 @@ function initPrinterSync() {
     finally {setBusy(false);}
   };
 }
-export { initPrinterSync, inventorySpoolForPrinterSlot, openPrinterSync };
+export { initPrinterSync, inventorySpoolForPrinterSlot, openPrinterSync, savedMappings };
