@@ -13,6 +13,7 @@ FIELDS = {
     "manufacturer",
     "material",
     "material_subtype",
+    "manually_in_use",
     "color",
     "color_hex",
     "purchase_date",
@@ -37,9 +38,18 @@ def validate(data):
     for field in FIELDS:
         value = data.get(
             field,
-            {"purchase_format": "unknown", "transparency": "opaque"}.get(field, ""),
+            {
+                "purchase_format": "unknown",
+                "transparency": "opaque",
+                "manually_in_use": False,
+            }.get(field, ""),
         )
-        if field in {"location_id", "location_slot"}:
+        if field == "manually_in_use":
+            if type(value) not in (bool, int) or value not in (0, 1):
+                raise ValueError(
+                    "Manuel markering som i brug skal være sand eller falsk."
+                )
+        elif field in {"location_id", "location_slot"}:
             if value is None or value == "":
                 value = None
             elif type(value) is not int or value < 1:

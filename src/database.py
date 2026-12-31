@@ -117,6 +117,10 @@ def initialize():
             notes TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
 
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(filaments)")}
+        if "manually_in_use" not in columns:
+            conn.execute(
+                "ALTER TABLE filaments ADD COLUMN manually_in_use INTEGER NOT NULL DEFAULT 0 CHECK (manually_in_use IN (0,1))"
+            )
         if "purchase_format" not in columns:
             conn.execute(
                 "ALTER TABLE filaments ADD COLUMN purchase_format TEXT NOT NULL DEFAULT 'unknown' CHECK (purchase_format IN ('spool', 'refill', 'unknown'))"

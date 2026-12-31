@@ -12,8 +12,9 @@ from unittest.mock import patch
 
 from src import database
 from src.http_server import Handler
+from src.locations import sync_ams_slots
 from src.printer_service import PrinterService
-from src.printer_sync import SyncConflict, apply_colors, compare
+from src.printer_sync import SyncConflict, apply_colors, apply_placements, compare
 
 
 class PrinterSyncTest(unittest.TestCase):
@@ -66,6 +67,65 @@ class PrinterSyncTest(unittest.TestCase):
         with database.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             apply_colors(conn, self.snapshot, {"rows": rows})
+
+    def test_placements_swap_preserves_roll_identity_and_rejects_stale_preview(self):
+        self.snapshot["ams_units"][0]["slots"].append(
+            {"id": "1", "occupied": True, "material": "PLA", "color": "#000000"}
+        )
+        with database.connect() as conn:
+            second = conn.execute(
+                """INSERT INTO filaments
+                (name,manufacturer,material,color_hex,weight,remaining,label_token,location_id,location_slot)
+                VALUES ('Other spool','Test','PLA','#FFFFFF',1000,123,'second-token',?,2)""",
+                (self.place,),
+            ).lastrowid
+        first, second_slot, *_ = self.preview()
+        changes = [
+            {"row": first, "filament_id": second, "source": [self.place, 2]},
+            {"row": second_slot, "filament_id": self.spool, "source": [self.place, 1]},
+        ]
+        payload = {"changes": changes}
+        before = self.row()
+        with database.connect() as conn:
+            with self.assertRaises(SyncConflict):
+                apply_placements(conn, self.snapshot, {"changes": changes[:1]})
+            self.assertEqual(self.row(), before)
+            apply_placements(conn, self.snapshot, payload)
+            sync_ams_slots(conn)
+        after = self.row()
+        self.assertEqual(after.pop("location_slot"), 2)
+        self.assertEqual(after.pop("active_slot"), "Synthetic AMS · slot 2")
+        self.assertEqual(after.pop("location"), "Synthetic AMS · slot 2")
+        for key in ("location_slot", "active_slot", "location"):
+            before.pop(key)
+        self.assertEqual(after, before)
+        with database.connect() as conn, self.assertRaises(SyncConflict):
+            apply_placements(conn, self.snapshot, payload)
+
+    def test_placements_clear_only_reported_empty_slots_with_current_telemetry(self):
+        slot = self.snapshot["ams_units"][0]["slots"][0]
+        slot["occupied"] = False
+        row = self.preview()[0]
+        payload = {"changes": [{"row": row, "filament_id": None, "source": None}]}
+        with database.connect() as conn:
+            slot["occupied"] = None
+            with self.assertRaises(SyncConflict):
+                apply_placements(conn, self.snapshot, payload)
+            unknown = self.preview()[0]
+            with self.assertRaises(SyncConflict):
+                apply_placements(
+                    conn,
+                    self.snapshot,
+                    {
+                        "changes": [
+                            {"row": unknown, "filament_id": None, "source": None}
+                        ]
+                    },
+                )
+            slot["occupied"] = False
+            apply_placements(conn, self.snapshot, payload)
+        self.assertIsNone(self.row()["location_id"])
+        self.assertEqual(self.row()["remaining"], 800)
 
     def test_only_approved_color_changes_and_all_identity_fields_preserved(self):
         before = self.row()
@@ -271,6 +331,28 @@ class PrinterSyncTest(unittest.TestCase):
                 self.assertEqual(
                     json.load(response)["error_key"], "api.printer_sync_conflict"
                 )
+            with database.connect() as conn:
+                replacement = conn.execute(
+                    """INSERT INTO filaments
+                    (name,manufacturer,material,color_hex,weight,remaining,label_token)
+                    VALUES ('Replacement','Test','PLA','#FFFFFF',1000,123,'replacement-token')"""
+                ).lastrowid
+            with post("/api/printers/compare", self.mapping) as response:
+                row = json.load(response)["rows"][0]
+            placement = {
+                "changes": [
+                    {"row": row, "filament_id": replacement, "source": [None, None]}
+                ]
+            }
+            with post("/api/printers/placements", placement) as response:
+                self.assertTrue(json.load(response)["ok"])
+            self.assertIsNone(self.row()["location_id"])
+            with database.connect() as conn:
+                spool = conn.execute(
+                    "SELECT location_id, location_slot, active_slot FROM filaments WHERE id=?",
+                    (replacement,),
+                ).fetchone()
+            self.assertEqual(tuple(spool), (self.place, 1, "Synthetic AMS · slot 1"))
         finally:
             server.shutdown()
             server.server_close()

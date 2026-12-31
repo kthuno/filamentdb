@@ -617,6 +617,24 @@ class ApiTest(unittest.TestCase):
                 validation.validate(dict(sample, product_url=invalid))
         self.assertEqual(records[0]["weight"], 1000)
         identity = records[0]["id"]
+        self.assertEqual(records[0]["manually_in_use"], 0)
+        url = f"/api/filaments/{identity}"
+        self.request(url, "PUT", dict(sample, manually_in_use=True))
+        self.request(url, "PUT", sample)
+        marked = json.load(self.request("/api/filaments"))[0]
+        self.assertEqual(marked["manually_in_use"], 1)
+        self.assertEqual(marked["remaining"], 450)
+        self.assertEqual(marked["opened_date"], "")
+        self.assertIn(
+            "manually_in_use",
+            self.request("/api/export").read().decode().splitlines()[0],
+        )
+        with self.assertRaises(ValueError):
+            validation.validate(dict(sample, manually_in_use="false"))
+        self.request(url, "PUT", dict(sample, manually_in_use=False))
+        self.assertEqual(
+            json.load(self.request("/api/filaments"))[0]["manually_in_use"], 0
+        )
         sample["remaining"] = 1250
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.request(f"/api/filaments/{identity}", "PUT", sample)
@@ -2105,6 +2123,7 @@ class MigrationTest(unittest.TestCase):
                         "location_slot": None,
                         "id": 1,
                         "name": "Existing PLA",
+                        "manually_in_use": 0,
                         "material_subtype": "",
                         "purchase_format": "unknown",
                         "product_id": "",

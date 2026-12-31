@@ -3,6 +3,7 @@ import { t, th, getLocale } from './i18n.js';
 import { edit, load } from './actions.js';
 import { $, compareLocationNames, esc, notify, number, request, spoolIllustration } from './core.js';
 import { inventoryState } from './inventory-data.js';
+import { savedMappings } from './printer-sync.js';
 // Location views, free capacity and spool placement fields.
 const locationKind = kind => ({shelf:t("locations.shelf"),box:t("ui.boks_toerboks_226350"),ams_ht:t("ui.ams_ht_6f1d4d"),ams_2_pro:t("ui.ams_2_pro_b67f43")}[kind]);
 // Match SHELF_SLOT_STRIDE in src/locations.py so resizing preserves slot identity.
@@ -54,6 +55,20 @@ function syncLocationFields() {
   $('#active-slot-field').hidden = managed;
   form.elements.location.disabled = Boolean(selected);
 }
+function locationIcon(name) {
+  return `<svg class="location-icon" aria-hidden="true"><use href="#location-icon-${name}"></use></svg>`;
+}
+function locationAction(icon, label, attributes) {
+  return `<button type="button" aria-label="${label}" title="${label}" ${attributes}>${locationIcon(icon)}</button>`;
+}
+function locationRecordActions(place) {
+  return locationAction('edit', th('ui.rediger_placering_0e2bb7'), `data-edit-location="${place.id}"`) +
+    locationAction('delete', th('ui.slet_b9f4c0'), `class="danger" data-delete-location="${place.id}"`);
+}
+function locationSpoolEdit(spool) {
+  return spool ? locationAction('edit', th('ui.rediger_spole_812e98'),
+    `class="location-spool-edit" data-open-spool="${spool.id}"`) : '';
+}
 function renderAmsLocation(place) {
   const count = place.kind === 'ams_2_pro' ? 4 : 1;
   const occupants = Array.from({length:count}, (_,index) => inventoryState.spools.find(spool => spool.location_id === place.id && spool.location_slot === index+1));
@@ -61,17 +76,21 @@ function renderAmsLocation(place) {
   return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device ${count === 4 ? 'ams-pro-device' : 'ams-ht-device'}${occupied ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title">${amsGraphic(count === 1)}<div><span class="ams-model">${esc(locationKind(place.kind))}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${th("ui.pladser_optaget_aef793", {p6: occupied, p7: count})}</span></div><div class="ams-slots${count === 1 ? ' ams-single' : ''}">${occupants.map((spool,index) => {
     const color = spool && /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
     const percent = spool ? Math.max(0,Math.min(100,spool.remaining/spool.weight*100 || 0)) : 0;
-    const content = `<span class="ams-slot-top"><span>${th("ui.slot_15ba7f", {p0: index+1})}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.i_brug_460df7") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-reel${spool ? '' : ' ams-reel-empty'}${spool?.transparency === 'transparent' ? ' ams-reel-transparent' : ''}" aria-hidden="true"></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.plads_til_en_spole_01a297")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.klar_til_naeste_filament_33bec4")}</span>${spool ? `<span class="ams-slot-weight">${number(spool.remaining)} <small>${th("ui.g_d5ad14", {p1: number(spool.weight)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span><span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span>` : `<span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span>`}`;
-    return `<div class="ams-slot-container"><button type="button" class="ams-slot${!spool ? ' ams-slot-vacant' : spool.remaining > 0 ? '' : ' ams-slot-depleted'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="${index+1}" aria-label="${th("ui.vaelg_spole_til_8c6260", {p4: esc(locationLabel(place,index+1))})}">${content}</button>${spool ? `<button type="button" class="location-spool-edit" data-open-spool="${spool.id}">${th("ui.rediger_spole_812e98")}</button>` : ''}</div>`;
-  }).join('')}</div><div class="location-actions ams-device-actions"><button data-edit-location="${place.id}">${th("ui.rediger_placering_0e2bb7")}</button><button class="danger" data-delete-location="${place.id}">${th("ui.slet_b9f4c0")}</button></div></article>`;
+    const content = `<span class="ams-slot-top"><span>${th("ui.slot_15ba7f", {p0: index+1})}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.i_brug_460df7") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-reel${spool ? '' : ' ams-reel-empty'}${spool?.transparency === 'transparent' ? ' ams-reel-transparent' : ''}" aria-hidden="true"></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.plads_til_en_spole_01a297")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.klar_til_naeste_filament_33bec4")}</span>${spool ? `<span class="ams-slot-weight">${number(spool.remaining)} <small>${th("ui.g_d5ad14", {p1: number(spool.weight)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span><span class="ams-slot-hint">${locationIcon('select')}</span>` : `<span class="ams-slot-hint">${locationIcon('select')}</span>`}`;
+    return `<div class="ams-slot-container"><button type="button" class="ams-slot${!spool ? ' ams-slot-vacant' : spool.remaining > 0 ? '' : ' ams-slot-depleted'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="${index+1}" aria-label="${th("ui.vaelg_spole_til_8c6260", {p4: esc(locationLabel(place,index+1))})}">${content}</button>${locationSpoolEdit(spool)}</div>`;
+  }).join('')}</div><div class="location-actions ams-device-actions">${locationAction('refresh', th('locations.ams_update'), `aria-haspopup="dialog" data-sync-ams="${place.id}"`)}${locationRecordActions(place)}</div></article>`;
 }
 function renderDryBoxLocation(place) {
   const spool = inventoryState.spools.find(item => item.location_id === place.id && item.location_slot === 1);
   const color = spool && /^#[0-9a-f]{6}$/i.test(spool.color_hex) ? spool.color_hex : '#bd93f9';
   const percent = spool ? Math.max(0,Math.min(100,spool.remaining/spool.weight*100 || 0)) : 0;
+  const name = esc(spool ? spool.name : t('ui.klar_til_naeste_spole_6ccb68'));
+  const detail = esc(spool
+    ? [spool.manufacturer || '', spool.material, spool.color || t('ui.ingen_farve_angivet_930385')].join(' · ')
+    : t('ui.vaelg_en_spole_til_boksen_9d4d45'));
   const visual = `<span class="drybox-visual" aria-hidden="true"><span class="drybox-lid"></span><span class="drybox-container"><span class="ams-reel${spool ? '' : ' ams-reel-empty'}${spool?.transparency === 'transparent' ? ' ams-reel-transparent' : ''}"></span><span class="drybox-grip"></span></span><span class="drybox-foot"></span></span>`;
-  const content = `${visual}<span class="drybox-content"><span class="ams-slot-top"><span>${th("ui.spoleplads_dc1c8c")}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.paa_lager_633729") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-slot-name">${spool ? esc(spool.name) : th("ui.klar_til_naeste_spole_6ccb68")}</span><span class="ams-slot-detail">${spool ? `${esc(spool.manufacturer || '')} · ${esc(spool.material)} · ${esc(spool.color || t("ui.ingen_farve_angivet_930385"))}` : th("ui.vaelg_en_spole_til_boksen_9d4d45")}</span><span class="drybox-stock"${spool ? '' : ' aria-hidden="true"'}><span class="ams-slot-weight">${number(spool?.remaining ?? 0)} <small>${th("ui.g_d5ad14", {p1: number(spool?.weight ?? 0)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span></span><span class="ams-slot-hint">${th("ui.vaelg_spole_4aa198")}</span></span>`;
-  return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device drybox-device${spool ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title"><span class="drybox-icon" aria-hidden="true"></span><div><span class="ams-model">${th("ui.toerboks_1_spole_f545b4")}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${spool ? th("ui.1_1_plads_optaget_adbea2") : th("ui.0_1_plads_optaget_728267")}</span></div><button type="button" class="drybox-slot${spool ? (spool.remaining > 0 ? '' : ' ams-slot-depleted') : ' drybox-vacant'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="1" aria-label="${th("ui.vaelg_spole_til_4c4226", {p8: esc(place.name)})}">${content}</button><div class="location-actions ams-device-actions"> <button type="button" class="location-spool-edit"${spool ? ` data-open-spool="${spool.id}"` : ' disabled aria-hidden="true"'}>${th("ui.rediger_spole_812e98")}</button><button data-edit-location="${place.id}">${th("ui.rediger_placering_0e2bb7")}</button><button class="danger" data-delete-location="${place.id}">${th("ui.slet_b9f4c0")}</button></div></article>`;
+  const content = `${visual}<span class="drybox-content"><span class="ams-slot-top"><span>${th("ui.spoleplads_dc1c8c")}</span><span class="ams-slot-state">${!spool ? th("ui.ledig_e5fe00") : spool.remaining > 0 ? th("ui.paa_lager_633729") : th("ui.tom_spole_f9d5ba")}</span></span><span class="ams-slot-name" title="${name}">${name}</span><span class="ams-slot-detail" title="${detail}">${detail}</span><span class="drybox-stock"${spool ? '' : ' aria-hidden="true"'}><span class="ams-slot-weight">${number(spool?.remaining ?? 0)} <small>${th("ui.g_d5ad14", {p1: number(spool?.weight ?? 0)})}</small></span><span class="ams-slot-bar" aria-hidden="true"><span style="width:${percent}%"></span></span></span><span class="ams-slot-hint">${locationIcon('select')}</span></span>`;
+  return `<article id="location-${place.id}" data-select-location="${place.id}" class="location-record ams-device drybox-device${spool ? '' : ' location-available'}" tabindex="-1"><div class="ams-device-header"><div class="ams-device-title"><span class="drybox-icon" aria-hidden="true"></span><div><span class="ams-model">${th("ui.toerboks_1_spole_f545b4")}</span><h3>${esc(place.name)}</h3></div></div><span class="ams-capacity">${spool ? th("ui.1_1_plads_optaget_adbea2") : th("ui.0_1_plads_optaget_728267")}</span></div><button type="button" class="drybox-slot${spool ? (spool.remaining > 0 ? '' : ' ams-slot-depleted') : ' drybox-vacant'}" style="--filament:${color}" data-select-location="${place.id}" data-select-slot="1" aria-label="${th("ui.vaelg_spole_til_4c4226", {p8: esc(place.name)})}">${content}</button><div class="location-actions ams-device-actions"> ${locationSpoolEdit(spool)}${locationRecordActions(place)}</div></article>`;
 }
 function renderShelfLocation(place) {
   const spools = inventoryState.spools.filter(spool => !spool.archived &&
@@ -106,21 +125,22 @@ function renderShelfLocation(place) {
     ${rows}
     ${rows && rolls ? `<h4>${th('locations.shelf_unassigned')}</h4>` : ''}
     ${rolls || !rows ? `<div class="shelf-display">${rolls || `<p class="shelf-empty">${th('locations.shelf_empty')}</p>`}</div>` : ''}
-    <div class="location-actions ams-device-actions"><button data-edit-location="${place.id}">${th('ui.rediger_placering_0e2bb7')}</button><button class="danger" data-delete-location="${place.id}">${th('ui.slet_b9f4c0')}</button></div>
+    <div class="location-actions ams-device-actions">${locationRecordActions(place)}</div>
   </article>`;
 }
 function renderLocations() {
   const available = [];
   let capacity = 0;
   let free = 0;
-  for (const place of [...inventoryState.locations].sort((a,b) => compareLocationNames(a.name,b.name))) {
+  const places = [...inventoryState.locations].sort((a,b) => compareLocationNames(a.name,b.name));
+  for (const place of places) {
     const occupied = new Set(inventoryState.spools.filter(s => s.location_id === place.id).map(s => s.location_slot));
     if (place.kind === 'shelf') {
       for (const [index, slots] of shelves(place).entries()) {
         const vacant = slots.filter(slot => !occupied.has(slot)).length;
         capacity += slots.length;
         free += vacant;
-        if (vacant) available.push({target:`${place.id}-shelf-${index+1}`,label:`${place.name} · ${shelfLabel(index+1)} (${vacant}/${slots.length})`});
+        if (vacant) available.push({target:`${place.id}-shelf-${index+1}`,label:`${place.name} · ${shelfLabel(index+1)}`, vacant, capacity:slots.length});
       }
     } else {
       for (const slot of locationSlots(place)) {
@@ -132,9 +152,24 @@ function renderLocations() {
     }
   }
   $('#available-locations-count').textContent = !capacity ? (inventoryState.locations.length ? t("locations.no_numbered_slots") : t("ui.ingen_placeringer_oprettet_endnu_96ad3b")) : free ? t("ui.af_pladser_er_ledige_34bf48", {p0: free, p1: capacity}) : t("ui.alle_pladser_er_optaget_544326");
-  $('#available-locations-list').innerHTML = available.map(place => `<li><button type="button" data-scroll-location="${place.target}">${esc(place.label)}</button></li>`).join('');
+  $('#available-locations-list').innerHTML = available.map(place => `<li>
+    <span class="available-location-name">${esc(place.label)}</span>
+    ${place.capacity ? `<span class="available-location-capacity" title="${th('ui.af_pladser_er_ledige_34bf48', {p0:place.vacant, p1:place.capacity})}">${place.vacant}/${place.capacity}</span>` : ''}
+    ${locationAction('jump', th('locations.jump_to', {place:esc(place.label)}), `data-scroll-location="${place.target}"`)}
+  </li>`).join('');
   $('#available-locations-list').hidden = !free;
-  $('#location-list').innerHTML = inventoryState.locations.map(place => place.kind === 'shelf' ? renderShelfLocation(place) : place.kind === 'box' ? renderDryBoxLocation(place) : renderAmsLocation(place)).join('') || `<p>${th("ui.ingen_placeringer_endnu_opret_din_foerste_placer_6f311b")}</p>`;
+  const groups = [
+    {id:'ams', title:th('locations.group_ams'), kinds:['ams_2_pro', 'ams_ht'], render:renderAmsLocation},
+    {id:'boxes', title:th('locations.group_boxes'), kinds:['box'], render:renderDryBoxLocation},
+    {id:'shelves', title:th('locations.group_shelves'), kinds:['shelf'], render:renderShelfLocation},
+  ];
+  $('#location-list').innerHTML = groups.map(({id, title, kinds, render}) => {
+    const cards = places.filter(place => kinds.includes(place.kind)).map(render).join('');
+    return cards ? `<section class="location-group" aria-labelledby="location-group-${id}">
+      <h3 id="location-group-${id}">${title}</h3>
+      ${cards}
+    </section>` : '';
+  }).join('') || `<p>${th("ui.ingen_placeringer_endnu_opret_din_foerste_placer_6f311b")}</p>`;
 }
 function syncShelfFields() {
   const isShelf = $('#location-kind').value === 'shelf';
@@ -143,13 +178,23 @@ function syncShelfFields() {
     $(`#location-${field}`).disabled = !isShelf;
   }
 }
+function updateLocationFormActions(editing) {
+  const key = editing ? 'ui.gem_placering_b451ce' : 'ui.opret_placering_376245';
+  const save = $('#location-save');
+  for (const attribute of ['title', 'aria-label']) {
+    save.setAttribute(attribute, t(key));
+    save.setAttribute('data-i18n-' + attribute, key);
+  }
+  $('#location-save-icon').setAttribute('href', editing ? '#location-icon-save' : '#location-icon-add');
+  $('#location-cancel').hidden = !editing;
+}
 function resetLocationForm() {
   $('#location-edit-id').value = ''; $('#location-name').value = ''; $('#location-kind').value = 'box';
   $('#location-shelf-count').value = 3;
   $('#location-spools-per-shelf').value = 6;
   syncShelfFields();
   $('#location-form-heading').textContent = t("ui.opret_placering_376245");
-  $('#location-save').textContent = t("ui.opret_placering_376245"); $('#location-cancel').hidden = true;
+  updateLocationFormActions(false);
 }
 
 let contentBusy = false;
@@ -178,27 +223,34 @@ function updateContentDescription() {
   $('#location-content-save').disabled = contentBusy || selectedContentId === expectedContentId;
 }
 
-function renderContentOptions() {
-  const query = $('#location-content-search').value.trim().toLocaleLowerCase(getLocale());
+function locationSpoolOptions(spools, search, selected, name) {
+  const query = search.trim().toLocaleLowerCase(getLocale());
   const terms = query ? query.split(/\s+/) : [];
-  const matches = inventoryState.spools.filter(spool => {
+  const matches = spools.filter(spool => {
     if (spool.archived) return false;
     const searchable = [spool.id, spool.name, spool.manufacturer, spool.material,
       spool.color, spool.location || t('ui.lager_378168')].join(' ').toLocaleLowerCase(getLocale());
     return terms.every(term => searchable.includes(term));
   });
-  const retained = inventoryState.spools.find(spool => !spool.archived && spool.id === selectedContentId);
+  const retained = spools.find(spool => !spool.archived && spool.id === selected);
   const records = [...matches];
   if (retained && !records.includes(retained)) records.push(retained);
   records.sort((a,b) => a.name.localeCompare(b.name, getLocale(), {numeric:false}) || a.id-b.id);
-  $('#location-content-results').textContent = query
-    ? (matches.length ? t('ui.spoler_9cc3c1', {p0:matches.length}) : t('locations.no_search_matches'))
-    : '';
-  $('#location-content-spool').innerHTML = records.map(spool => `
-    <label class="location-spool-choice">
-      <input type="radio" name="location-content-choice" value="${spool.id}" ${spool.id === selectedContentId ? 'checked' : ''}>
-      ${spoolIllustration(spool)}${locationSpoolCopy(spool)}
-    </label>`).join('');
+  return {
+    status: query ? (matches.length ? t('ui.spoler_9cc3c1', {p0:matches.length}) : t('locations.no_search_matches')) : '',
+    markup: records.map(spool => `
+      <label class="location-spool-choice">
+        <input type="radio" name="${name}" value="${spool.id}" ${spool.id === selected ? 'checked' : ''}>
+        ${spoolIllustration(spool)}${locationSpoolCopy(spool)}
+      </label>`).join(''),
+  };
+}
+
+function renderContentOptions() {
+  const options = locationSpoolOptions(inventoryState.spools,
+    $('#location-content-search').value, selectedContentId, 'location-content-choice');
+  $('#location-content-results').textContent = options.status;
+  $('#location-content-spool').innerHTML = options.markup;
   $('#location-content-clear').checked = selectedContentId === null;
   updateContentDescription();
 }
@@ -239,7 +291,203 @@ function setContentBusy(busy) {
   contentBusy=busy;
   for(const selector of ['#location-content-slot','#location-content-choices','#location-content-search']) $(selector).disabled=busy;
 }
+function suggestAmsPlacements(rows, spools) {
+  const claimed = new Set();
+  const amsIds = new Set(inventoryState.locations
+    .filter(place => ['ams_2_pro', 'ams_ht'].includes(place.kind)).map(place => place.id));
+  const candidates = spools.filter(spool => !spool.archived && spool.remaining > 0)
+    .sort((a,b) => a.remaining - b.remaining || a.id - b.id);
+  return rows.map(row => {
+    if (row.occupied === false) return 0;
+    if (row.occupied !== true || !row.reported_material ||
+        !/^#[0-9a-f]{6}$/i.test(row.reported_color)) return null;
+    const match = candidates.find(spool => !claimed.has(spool.id) &&
+      (spool.id === row.filament_id || !amsIds.has(spool.location_id)) &&
+      spool.material?.toLowerCase() === row.reported_material.toLowerCase() &&
+      spool.color_hex?.toLowerCase() === row.reported_color.toLowerCase());
+    if (!match) return null;
+    claimed.add(match.id);
+    return match.id;
+  });
+}
+
+let amsPlacementVersion = 0;
+async function openAmsPlacements(identity) {
+  const dialog = $('#ams-placement-dialog');
+  if (dialog.open) return;
+  const version = ++amsPlacementVersion;
+  const isCurrent = () => dialog.open && version === amsPlacementVersion;
+  const form = $('#ams-placement-form');
+  const fields = $('#ams-placement-slots');
+  const picker = $('#ams-placement-picker');
+  const search = $('#ams-placement-search');
+  const error = $('#ams-placement-error');
+  const save = $('#ams-placement-save');
+  const setup = $('#ams-placement-setup');
+  setup.hidden = true;
+  picker.hidden = true;
+  picker.disabled = false;
+  fields.innerHTML = '';
+  save.disabled = true;
+  form.onsubmit = event => event.preventDefault();
+  error.textContent = t('locations.ams_loading');
+  $('#ams-placement-name').textContent = inventoryState.locations.find(place => place.id === identity)?.name || '';
+  dialog.showModal();
+  try {
+    const data = await request('/api/printers/status');
+    if (!isCurrent()) return;
+    if (!data.enabled) throw new Error(t('printer.disabled'));
+    const printer = data.printers?.[0];
+    if (printer?.connection?.status !== 'connected' || printer.connection.stale) {
+      throw new Error(t('api.printer_sync_stale'));
+    }
+    const mapping = savedMappings(printer.profile_id).find(item => item.location_id === identity);
+    if (!mapping) {
+      setup.hidden = false;
+      throw new Error(t('locations.ams_mapping_required'));
+    }
+    await load();
+    const headers = {'Content-Type':'application/json'};
+    const {rows} = await request('/api/printers/compare', {
+      method:'POST', headers, body:JSON.stringify([mapping]),
+    });
+    if (!isCurrent()) return;
+    if (rows.some(row => row.profile_context?.[0] !== printer.profile_id)) {
+      throw new Error(t('api.printer_sync_conflict'));
+    }
+    const spools = inventoryState.spools.filter(spool => !spool.archived);
+    const byId = new Map(spools.map(spool => [spool.id, spool]));
+    const recommendations = suggestAmsPlacements(rows, spools);
+    const defaults = recommendations.map((value,index) => (value || null) === rows[index].filament_id ? null : value);
+    const selections = [...defaults];
+    let activeSlot = null;
+    let saving = false;
+    const updateSave = () => { save.disabled = saving || selections.every(value => value === null); };
+
+    function renderSlots() {
+      fields.innerHTML = rows.map((row,index) => {
+        const current = byId.get(row.filament_id);
+        const selected = selections[index];
+        const recommended = recommendations[index];
+        const suggestedSpool = byId.get(recommended);
+        const chosenSpool = byId.get(selected);
+        const currentName = row.filament_name || t('locations.ams_empty');
+        const keep = th('locations.ams_keep', {spool:esc(currentName)});
+        const clear = th('ui.ingen_spole_ryd_pladsen_455570');
+        const reported = row.occupied === true
+          ? [row.reported_material, row.reported_color].filter(Boolean).join(' · ') || t('printer.unavailable')
+          : t(row.occupied === false ? 'locations.ams_empty' : 'printer.sync.unverified');
+        const editable = row.occupied === true || (row.occupied === false && row.filament_id != null);
+        const color = /^#[0-9a-f]{6}$/i.test(row.reported_color) ? row.reported_color : '';
+        return `<section class="ams-review-slot editor-section${selected === null ? '' : ' ams-review-changed'}">
+          <div class="section-title"><h3>${th('printer.slot',{id:row.location_slot})}</h3>
+            ${editable ? locationAction('select', th('locations.ams_choose_slot', {slot:row.location_slot}),
+              `data-ams-picker-slot="${index}" aria-controls="ams-placement-picker" aria-expanded="${activeSlot === index}"`) : ''}
+          </div>
+          <p class="ams-review-report">${th('printer.sync.reported')} ·
+            ${color ? `<i class="sync-color" aria-hidden="true" style="background:${color}"></i>` : ''}${esc(reported)}
+          </p>
+          <div class="ams-review-current">
+            <strong>${th('locations.current_content')}</strong>
+            <div class="ams-review-spool">${current ? spoolIllustration(current) + locationSpoolCopy(current) : esc(currentName)}</div>
+          </div>
+          ${recommended !== null ? `<div class="ams-review-recommendation"><strong>${th('locations.ams_recommendation')}</strong>
+            <div class="ams-review-spool">${defaults[index] === null ? keep : suggestedSpool ? spoolIllustration(suggestedSpool) + locationSpoolCopy(suggestedSpool) : clear}</div>
+          </div>` : row.occupied === true ? `<p class="ams-review-report">${th('locations.ams_no_recommendation')}</p>` : ''}
+          ${selected !== defaults[index] ? `<div class="ams-review-proposed"><strong>${th('locations.ams_proposed')}</strong>
+            <div class="ams-review-spool">${selected === null ? keep : chosenSpool ? spoolIllustration(chosenSpool) + locationSpoolCopy(chosenSpool) : clear}</div>
+          </div>` : ''}
+        </section>`;
+      }).join('');
+    }
+
+    function renderPicker() {
+      const row = rows[activeSlot];
+      const selected = selections[activeSlot];
+      const keep = row.filament_name || t('locations.ams_empty');
+      const occupied = row.occupied === true;
+      const options = locationSpoolOptions(occupied ? spools.filter(spool => spool.id !== row.filament_id) : [],
+        search.value, selected, 'ams-spool-choice');
+      $('#ams-placement-picker-title').textContent = t('locations.ams_choose_slot', {slot:row.location_slot});
+      $('#ams-placement-search-field').hidden = !occupied;
+      $('#ams-placement-results').textContent = options.status;
+      $('#ams-placement-options').innerHTML = options.markup;
+      $('#ams-placement-keep-label').textContent = t('locations.ams_keep', {spool:keep});
+      $('#ams-placement-keep').checked = selected === null;
+      $('#ams-placement-clear-label').hidden = occupied;
+      $('#ams-placement-clear').checked = selected === 0;
+    }
+
+    fields.onclick = event => {
+      const button = event.target.closest('[data-ams-picker-slot]');
+      if (!button || saving) return;
+      activeSlot = Number(button.dataset.amsPickerSlot);
+      search.value = '';
+      renderSlots();
+      renderPicker();
+      picker.hidden = false;
+      (rows[activeSlot].occupied ? search : $('#ams-placement-keep')).focus();
+    };
+    search.oninput = renderPicker;
+    search.onkeydown = event => {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        ($('#ams-placement-options input:checked') || $('#ams-placement-options input') || $('#ams-placement-keep')).focus();
+      }
+    };
+    picker.onchange = event => {
+      if (saving || event.target.name !== 'ams-spool-choice') return;
+      selections[activeSlot] = event.target.value === '' ? null : Number(event.target.value);
+      error.textContent = '';
+      renderSlots();
+      updateSave();
+    };
+    error.textContent = '';
+    renderSlots();
+    updateSave();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (saving || save.disabled) return;
+      const changes = selections.flatMap((selected,index) => {
+        if (selected === null) return [];
+        const spool = byId.get(selected);
+        return [{row:rows[index], filament_id:selected || null,
+          source:spool ? [spool.location_id, spool.location_slot] : null}];
+      });
+      const ids = changes.map(change => change.filament_id).filter(id => id !== null);
+      if (new Set(ids).size !== ids.length) {
+        error.textContent = t('locations.ams_duplicate');
+        return;
+      }
+      const changedSlots = new Set(changes.map(change => change.row.location_slot));
+      if (changes.some(change => change.source?.[0] === identity && !changedSlots.has(change.source[1]))) {
+        error.textContent = t('locations.ams_source_slot');
+        return;
+      }
+      saving = true;
+      picker.disabled = true;
+      updateSave();
+      error.textContent = '';
+      try {
+        await request('/api/printers/placements', {method:'POST', headers, body:JSON.stringify({changes})});
+        if (isCurrent()) dialog.close();
+        try { await load(); notify(t('ui.placeringens_indhold_er_opdateret_152603')); }
+        catch (failure) { notify(t('ui.indholdet_er_gemt_men_oversigten_kunne_ikke_opda_f12ed0') + failure.message); }
+      } catch (failure) {
+        if (isCurrent()) error.textContent = failure.message;
+      } finally {
+        saving = false;
+        if (isCurrent()) { picker.disabled = false; updateSave(); }
+      }
+    };
+  } catch (failure) {
+    if (isCurrent()) error.textContent = failure.message;
+  }
+}
+
 function initLocations() {
+  $('#ams-placement-close').onclick = () => $('#ams-placement-dialog').close();
+  $('#ams-placement-setup').onclick = () => $('#ams-placement-dialog').close();
   $('#location-content-close').onclick = $('#location-content-cancel').onclick = () => $('#location-content-dialog').close();
   $('#location-content-slot').onchange=selectContentSlot;
   $('#location-content-search').oninput=()=>renderContentOptions();
@@ -292,6 +540,8 @@ function initLocations() {
   syncShelfFields();
   $('#location-cancel').onclick = resetLocationForm;
   $('#location-list').onclick = async event => {
+    const sync = event.target.closest('[data-sync-ams]');
+    if (sync) return openAmsPlacements(Number(sync.dataset.syncAms));
     const spoolLink = event.target.closest('[data-open-spool]');
     if (spoolLink) {
       edit(Number(spoolLink.dataset.openSpool));
@@ -305,7 +555,8 @@ function initLocations() {
       $('#location-spools-per-shelf').value = place.spools_per_shelf || 6;
       syncShelfFields();
       $('#location-form-heading').textContent = t("ui.rediger_placering_0e2bb7");
-      $('#location-save').textContent = t("ui.gem_placering_b451ce"); $('#location-cancel').hidden = false; $('#location-name').focus();
+      updateLocationFormActions(true);
+      $('#location-name').focus();
       return;
     }
     const remove = event.target.closest('[data-delete-location]');

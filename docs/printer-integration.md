@@ -431,3 +431,24 @@ Printer percentage estimates never become inventory grams. Empty printer slots
 never empty, move or archive inventory rolls. Color synchronization itself needs no additional database tables, grants,
 services, secrets, ports or container configuration. Browser mapping
 storage failure is reported inline; synchronization is never automatic.
+
+## Reviewed AMS placement updates
+
+On **Locations**, use **Update from AMS** on an AMS 2 Pro or AMS HT card.
+First link the physical unit to the location in **Compare with Inventory** on
+the Printer page. The location action uses that browser's saved mapping.
+
+For a reported occupied slot, the dialog suggests an inventory roll with the
+same material and color. Among eligible rolls it prefers the lowest positive
+remaining weight. Rolls assigned to another AMS slot are excluded from
+automatic suggestions. You can manually select a roll and see its current
+location and remaining weight. A reported empty slot with an inventory roll
+suggests clearing the slot. Unknown occupancy leaves the slot unchanged.
+Check the proposed roll IDs before approving, especially for identical rolls.
+Saving applies the reviewed slot changes together, including swaps. A removed
+roll returns to unassigned inventory unless it moves to another selected
+slot. The roll's weight, history and QR identity stay with the roll.
+
+Approval requires fresh printer data and a current comparison. If a reviewed
+slot or selected roll's placement has changed, reopen the dialog. Placement
+updates use the existing read-only printer connection and database grants.

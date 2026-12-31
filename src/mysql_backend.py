@@ -201,6 +201,12 @@ def initialize(conn):
         conn.execute(
             "ALTER TABLE consumption ADD COLUMN waste_id BIGINT NULL, ADD KEY consumption_waste (waste_id)"
         )
+    if not conn.execute(
+        "SHOW COLUMNS FROM filaments LIKE 'manually_in_use'"
+    ).fetchone():
+        conn.execute(
+            "ALTER TABLE filaments ADD COLUMN manually_in_use INTEGER NOT NULL DEFAULT 0 CHECK (manually_in_use IN (0,1))"
+        )
     if not conn.execute("SHOW COLUMNS FROM filaments LIKE 'archived'").fetchone():
         conn.execute(
             "ALTER TABLE filaments ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1))"

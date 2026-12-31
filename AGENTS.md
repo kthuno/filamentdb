@@ -103,6 +103,8 @@ Start locally with `python3 -m src.app` and open `http://127.0.0.1:49173`. Prese
 
 ## Deployment and versioning
 
+- In a Codex request for this repository, `/ship-build` means: bump the build component of VERSION, verify the changes, open and merge a pull request into `main`, fast-forward the local `main` from `origin/main`, and clean up branches whose tips are verified as merged. This alias is explicit approval of the build bump and merge. Deployment requires a separate request.
+
 - When the user asks to merge into `main`, ask whether VERSION should be bumped before merging. If the user has already specified the version or explicitly declined a bump for that merge, follow that decision without asking again.
 - After completing a requested PR and merge into `main`, switch the local checkout to `main` and fast-forward it from `origin/main`. Clean up unused branches only when their tips are verified as merged. Preserve branches with unmerged work or branches checked out in another worktree.
 

@@ -70,12 +70,13 @@ test('identical rolls share one card with summed weight and individual edit butt
   nodes.get('#stock-filter').value = '';
 });
 
-test('used-spool filter uses consumption history before grouping and combines with material', () => {
+test('used-spool filter includes manually marked spools before grouping and combines with material', () => {
   context.records = [
     {id:1,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,active_slot:'AMS 1'},
     {id:2,name:'PLA',material:'PLA Basic',weight:1000,remaining:500,active_slot:''},
     {id:3,name:'Last grams',material:'PLA Basic',weight:1000,remaining:0,active_slot:''},
     {id:4,name:'PETG',material:'PETG Basic',weight:1000,remaining:500,active_slot:'External'},
+    {id:5,name:'Unpacked',material:'PLA Basic',weight:1000,remaining:1000,manually_in_use:1},
   ];
   context.usage = [
     {id:1,filament_id:2,print_id:4,print_status:'completed',grams:10},
@@ -88,7 +89,7 @@ test('used-spool filter uses consumption history before grouping and combines wi
     vm.runInContext('inventoryState.spools = records; usageState.entries = usage; renderInventory()', context);
     assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="1"/);
     assert.doesNotMatch(nodes.get('#cards').innerHTML, /× 2 spoler/);
-    for (const id of [2,3,4]) assert.match(nodes.get('#cards').innerHTML, new RegExp(`data-edit="${id}"`));
+    for (const id of [2,3,4,5]) assert.match(nodes.get('#cards').innerHTML, new RegExp(`data-edit="${id}"`));
 
     nodes.get('#material-filter').value = 'PLA Basic';
     vm.runInContext('renderInventory()', context);
@@ -96,7 +97,8 @@ test('used-spool filter uses consumption history before grouping and combines wi
     assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="4"/);
 
     vm.runInContext('usageState.entries = []; renderUsage()', context);
-    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit=/);
+    assert.match(nodes.get('#cards').innerHTML, /data-edit="5"/);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /data-edit="[1-4]"/);
   } finally {
     vm.runInContext('usageState.entries = []', context);
     nodes.get('#material-filter').value = '';
@@ -164,7 +166,10 @@ test('add more copies product fields but resets individual spool state', () => {
   nodes.get('#form').elements = fields;
   nodes.get('#form').reset = () => { for(const key of keys) fields[key].value = ''; fields.quantity.value='1'; };
   context.document.querySelector('#editor').showModal = () => {};
-  vm.runInContext(`inventoryState.spools = [{id:7,name:'Blue PLA',manufacturer:'Test',material:'PLA Basic',weight:1000,remaining:125,active_slot:'AMS 1',location:'Old box',opened_date:'2026-01-01',notes:'Old note',price:150,product_url:'https://shop.example/pla'}]; addMore(7)`,context);
+  vm.runInContext(`inventoryState.spools = [{id:7,name:'Blue PLA',manufacturer:'Test',material:'PLA Basic',weight:1000,remaining:125,active_slot:'AMS 1',location:'Old box',opened_date:'2026-01-01',manually_in_use:1,notes:'Old note',price:150,product_url:'https://shop.example/pla'}]; edit(7)`,context);
+  assert.equal(context.document.querySelector('#spool-manually-in-use').checked,true);
+  vm.runInContext('addMore(7)',context);
+  assert.equal(context.document.querySelector('#spool-manually-in-use').checked,false);
   assert.equal(fields.name.value,'Blue PLA');
   assert.equal(fields.remaining.value,1000);
   assert.equal(fields.price.value,150);
@@ -1160,5 +1165,29 @@ test('material overview shows subtype totals and separates the same color across
   } finally {
     context.document.getElementById = getElementById;
     vm.runInContext('expandedSubtypes.clear()',context);
+  }
+});
+
+test('filament type sort groups filtered cards by base material and orders names within each group', () => {
+  context.records = [
+    {id:1,name:'Alpha',material:'PLA',material_subtype:'Silk',weight:1000,remaining:1000},
+    {id:2,name:'Zulu',material:'PETG',weight:1000,remaining:1000},
+    {id:3,name:'Beta',material:' pla ',material_subtype:'Basic',weight:1000,remaining:1000},
+    {id:4,name:'Hidden',material:'ABS',weight:1000,remaining:0},
+  ];
+  for (const selector of ['#search','#material-filter','#archive-filter']) nodes.get(selector).value = '';
+  nodes.get('#sort').value = 'material';
+  nodes.get('#stock-filter').value = 'available';
+  try {
+    vm.runInContext('inventoryState.spools = records; renderInventory()', context);
+    const cards = nodes.get('#cards').innerHTML;
+    assert.deepEqual([...cards.matchAll(/class="inventory-type-heading">([^<]+)|data-edit="(\d+)"/g)]
+      .map(match => match[1] || match[2]), ['PETG','2','PLA','1','3']);
+    nodes.get('#sort').value = 'name';
+    vm.runInContext('renderInventory()', context);
+    assert.doesNotMatch(nodes.get('#cards').innerHTML, /inventory-type-heading/);
+  } finally {
+    nodes.get('#sort').value = '';
+    nodes.get('#stock-filter').value = '';
   }
 });

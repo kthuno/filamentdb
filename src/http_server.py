@@ -19,7 +19,7 @@ from .locations import assign_location_content, save_location, sync_ams_slots
 from .planning import save_wish
 from .printer_profiles import ProfileConflict
 from .printer_profiles import save as save_printer
-from .printer_sync import SyncConflict, apply_colors, compare
+from .printer_sync import SyncConflict, apply_colors, apply_placements, compare
 from .prints import register_print, undo_print
 from .projects import save_project
 from .three_mf import MAX_UPLOAD
@@ -75,10 +75,11 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
             return "printer_compare", None
         if (
             resource == "printers"
-            and parts == ["api", "printers", "colors"]
+            and len(parts) == 3
+            and parts[2] in {"colors", "placements"}
             and self.command == "POST"
         ):
-            return "printer_colors", None
+            return "printer_" + parts[2], None
         if (
             resource == "label-templates"
             and len(parts) == 3
@@ -338,14 +339,17 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         if resource == "printer_profiles":
             save_printer(conn, identity, payload, self.command)
             return 201 if self.command == "POST" else 200
-        if resource == "printer_colors":
+        if resource in {"printer_colors", "printer_placements"}:
             service = getattr(self.server, "printer_service", None)
             if service is None:
                 raise SyncConflict(
                     "Printerdata er ikke friske. Vent på forbindelsen og prøv igen."
                 )
             with service.locked_snapshot() as snapshot:
-                apply_colors(conn, snapshot, payload)
+                apply = (
+                    apply_colors if resource == "printer_colors" else apply_placements
+                )
+                apply(conn, snapshot, payload)
             return 200
         if resource == "label_templates":
             mutate_template(conn, self.command, identity, payload)

@@ -1,4 +1,4 @@
-"""Explicit, signed color-only inventory synchronization. No MQTT commands."""
+"""Reviewed AMS color and spool placement synchronization. No MQTT commands."""
 
 import hashlib
 import hmac
@@ -6,6 +6,8 @@ import json
 import re
 import secrets
 import time
+
+from .locations import assign_location_content
 
 KEY = secrets.token_bytes(32)
 ERROR = "Sammenligningen er ændret eller udløbet. Hent en ny sammenligning."
@@ -123,7 +125,7 @@ def compare(conn, snapshot, payload):
     return {"rows": rows}
 
 
-def apply_colors(conn, snapshot, payload):
+def check_profile(conn, snapshot):
     fresh(snapshot)
     context = snapshot.get("profile_context")
     if context is not None:
@@ -134,6 +136,10 @@ def apply_colors(conn, snapshot, payload):
         ).fetchone()
         if active is None or context != [active["id"], active["revision"]]:
             raise SyncConflict(ERROR)
+
+
+def apply_colors(conn, snapshot, payload):
+    check_profile(conn, snapshot)
     if (
         not isinstance(payload, dict)
         or set(payload) != {"rows"}
@@ -190,3 +196,95 @@ def apply_colors(conn, snapshot, payload):
             "UPDATE filaments SET color_hex=? WHERE id=?",
             (row["reported_color"], row["filament_id"]),
         )
+
+
+def apply_placements(conn, snapshot, payload):
+    """Apply one reviewed AMS layout in the caller's write transaction."""
+    check_profile(conn, snapshot)
+    changes = payload.get("changes") if isinstance(payload, dict) else None
+    if not isinstance(changes, list) or not 1 <= len(changes) <= 4:
+        raise SyncConflict(ERROR)
+    if any(
+        not isinstance(change, dict) or not isinstance(change.get("row"), dict)
+        for change in changes
+    ):
+        raise SyncConflict(ERROR)
+
+    first = changes[0]["row"]
+    location = first.get("location_id")
+    unit = first.get("unit_id")
+    current_rows = compare(
+        conn, snapshot, [{"unit_id": unit, "location_id": location}]
+    )["rows"]
+    current = {row["location_slot"]: row for row in current_rows}
+    targets = {}
+    sources = {}
+    for change in changes:
+        approved = change["row"]
+        slot = approved.get("location_slot")
+        issued = approved.get("issued_at")
+        token = approved.get("token")
+        if (
+            type(slot) is not int
+            or slot not in current
+            or slot in targets
+            or type(issued) is not int
+            or not 0 <= time.time() - issued <= 120
+            or not isinstance(token, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", token)
+        ):
+            raise SyncConflict(ERROR)
+        row = dict(current[slot], issued_at=issued)
+        del row["token"]
+        if not hmac.compare_digest(token, signature(row)):
+            raise SyncConflict(ERROR)
+        selected = change.get("filament_id")
+        if (
+            "filament_id" not in change
+            or (row["occupied"] is not (selected is not None))
+            or selected == row["filament_id"]
+        ):
+            raise SyncConflict(ERROR)
+        if selected is not None:
+            if type(selected) is not int or selected < 1 or selected in sources:
+                raise SyncConflict(ERROR)
+            spool = conn.execute(
+                "SELECT location_id, location_slot FROM filaments WHERE id=? AND archived=0",
+                (selected,),
+            ).fetchone()
+            if spool is None or change.get("source") != [
+                spool["location_id"],
+                spool["location_slot"],
+            ]:
+                raise SyncConflict(ERROR)
+            sources[selected] = spool
+        targets[slot] = selected
+
+    if any(
+        spool["location_id"] == location and spool["location_slot"] not in targets
+        for spool in sources.values()
+    ):
+        raise SyncConflict(ERROR)
+
+    # Release the reviewed occupants before assigning so two rolls can swap slots.
+    for slot in targets:
+        assign_location_content(
+            conn,
+            location,
+            {
+                "slot": slot,
+                "filament_id": None,
+                "expected_filament_id": current[slot]["filament_id"],
+            },
+        )
+    for slot, selected in targets.items():
+        if selected is not None:
+            assign_location_content(
+                conn,
+                location,
+                {
+                    "slot": slot,
+                    "filament_id": selected,
+                    "expected_filament_id": None,
+                },
+            )
