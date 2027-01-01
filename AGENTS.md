@@ -38,14 +38,7 @@ Read `AGENTS.local.md` in the repository root if it exists. Use it alongside thi
 
 ## Development and verification
 
-Use Ruff to verify all `.py` files after Python changes. Fix findings and check both lint and formatting:
-
-```sh
-ruff check .
-ruff format --check .
-```
-
-If Ruff is not installed, use `uvx ruff` instead. Format with `ruff format .` and review automatic changes. Do not use `--unsafe-fixes` indiscriminately.
+In Codex, invoke [$test](.agents/skills/test/SKILL.md) to run local automated checks.
 
 Run relevant tests after changes:
 
@@ -103,10 +96,9 @@ Start locally with `python3 -m src.app` and open `http://127.0.0.1:49173`. Prese
 
 ## Deployment and versioning
 
-- In a Codex request for this repository, `/ship-build` means: bump the build component of VERSION, verify the changes, open and merge a pull request into `main`, fast-forward the local `main` from `origin/main`, and clean up branches whose tips are verified as merged. This alias is explicit approval of the build bump and merge. Deployment requires a separate request.
-- `/ship-build-deploy` authorizes the `/ship-build` workflow followed by `python3 -m src.deploy --no-push --cleanup-images` from the updated local `main`. Run deployment only after the merge and local fast-forward succeed.
+- In Codex, invoke [$ship-build](.agents/skills/ship-build/SKILL.md) to verify and merge a build, or [$ship-build-deploy](.agents/skills/ship-build-deploy/SKILL.md) to also deploy. Both accept an optional `build`, `minor`, or `major` argument and default to `build`. The typed aliases `/ship-build` and `/ship-build-deploy` invoke the corresponding workflows.
 
-- When the user asks to merge into `main`, ask whether VERSION should be bumped before merging. If the user has already specified the version or explicitly declined a bump for that merge, follow that decision without asking again.
+- When the user asks to merge into `main`, ask whether VERSION should be bumped before merging. If the user has already authorized, specified, or declined the bump, follow that decision without asking again.
 - After completing a requested PR and merge into `main`, switch the local checkout to `main` and fast-forward it from `origin/main`. Clean up unused branches only when their tips are verified as merged. Preserve branches with unmerged work or branches checked out in another worktree.
 
 - Explicitly inform the user of new or changed infrastructure requirements before implementation/deployment when a feature requires changes outside the app. This includes database grants, database/Docker versions, networking, ports, nginx, secrets, and external services. Describe the concrete change, reason, affected environment, and required user action; update the relevant `docs/` guide, README links, and any plan/status file. Do not assume app deployment changes host infrastructure.
@@ -119,17 +111,3 @@ Start locally with `python3 -m src.app` and open `http://127.0.0.1:49173`. Prese
 - Ordinary `docker compose` and container restarts do not increment the version. Preserve this distinction and document changes in [docs/deployment.md](docs/deployment.md).
 - Publish the container port only at `127.0.0.1:49173`. Existing nginx on the same host handles HTTPS and proxies to this address; it must forward the original Host header.
 - The app has no login. Avoid unintentionally increasing network exposure.
-
-## graphify
-
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
-
-When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
-
-Rules:
-- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
-- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
-- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
