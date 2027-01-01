@@ -1439,6 +1439,7 @@
     "printer_admin.saved_printers": "Your printers",
     "catalog.link_conflict": "The RFID variants have different product links. Save the link all variants should use.",
     "catalog.name_desc": "Name Z–A",
+    "catalog.sort_palette": "Color palette",
     "catalog.subtype_all": "All subtypes",
     "catalog.material_all": "All",
     "catalog.title": "Catalog",
