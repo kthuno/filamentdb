@@ -16,6 +16,9 @@ all RFID codes and includes inventory from each variant.
 
 - Combine the material buttons, subtype picker, and search to narrow the catalog.
   Subtype options come from the catalog product names, such as Basic for PLA Basic.
+- Choose **Color palette** under **Sort by** to order the filtered cards.
+  Neutral colors run from dark to light, followed by hues starting at red.
+  Multicolor variants use the first swatch color. Cards without a color appear last.
 - **Create spool** opens the standard editor with the variant reference and
   product information. The catalog supplies manufacturer, material, subtype,
   color name, color, opacity, SKU and product link for a linked spool. The first

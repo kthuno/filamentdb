@@ -1439,6 +1439,7 @@
     "printer_admin.saved_printers": "Dine printere",
     "catalog.link_conflict": "RFID-varianterne har forskellige produktlinks. Gem det link, som alle varianter skal bruge.",
     "catalog.name_desc": "Navn Å–A",
+    "catalog.sort_palette": "Farvepalette",
     "catalog.subtype_all": "Alle undertyper",
     "catalog.material_all": "Alle",
     "catalog.title": "Katalog",

@@ -39,6 +39,28 @@ function renderSubtypeFilter() {
   select.value = subtypes.includes(previous) ? previous : '';
 }
 
+function palettePosition(variant) {
+  const color = variant.color_hexes?.[0];
+  if (!/^[0-9a-f]{8}$/i.test(color)) return 6;
+
+  const rgb = Number.parseInt(color.slice(0, 6), 16);
+  const red = rgb >> 16;
+  const green = (rgb >> 8) & 255;
+  const blue = rgb & 255;
+  const light = Math.max(red, green, blue);
+  const dark = Math.min(red, green, blue);
+  const chroma = light - dark;
+  if (chroma <= 12) return (light + dark) / 2 - 256;
+
+  if (light === red) {
+    const hue = (green - blue) / chroma;
+    // Start 15° before pure red to keep warm and cool reds together.
+    return hue < -0.25 ? hue + 6 : hue;
+  }
+  if (light === green) return (blue - red) / chroma + 2;
+  return (red - green) / chroma + 4;
+}
+
 function renderCards() {
   const query = $('#catalog-search').value.trim().toLocaleLowerCase(getLocale());
   const exactVariant = catalog.variants.find(variant =>
@@ -50,8 +72,11 @@ function renderCards() {
     (exactVariant ? variant === exactVariant :
       [title(variant), variant.material, ...variant.aliases, variant.sku].join(' ').toLocaleLowerCase(getLocale()).includes(query)));
   const compareNames = new Intl.Collator(getLocale(), {sensitivity:'base', numeric:false}).compare;
-  const direction = $('#catalog-sort').value === 'name-desc' ? -1 : 1;
-  matches.sort((a, b) => direction * compareNames(cardName(a), cardName(b)));
+  const sort = $('#catalog-sort').value;
+  const direction = sort === 'name-desc' ? -1 : 1;
+  matches.sort((a, b) =>
+    (sort === 'palette' ? palettePosition(a) - palettePosition(b) : 0) ||
+    direction * compareNames(cardName(a), cardName(b)));
   $('#catalog-cards').innerHTML = matches.map(variant => {
     const url = productLink(variant.product_url);
     const stock = variant.spools.filter(spool => !spool.archived && spool.remaining > 0);
