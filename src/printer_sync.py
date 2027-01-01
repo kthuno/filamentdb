@@ -90,7 +90,7 @@ def compare(conn, snapshot, payload):
         for index in range(count):
             source = slots.get((unit_id, str(index)))
             spool = conn.execute(
-                "SELECT id,name,color_hex,material,archived FROM filaments WHERE location_id=? AND location_slot=?",
+                "SELECT id,name,color_hex,material,archived,catalog_id FROM filaments WHERE location_id=? AND location_slot=?",
                 (place["id"], index + 1),
             ).fetchone()
             row = {
@@ -103,6 +103,7 @@ def compare(conn, snapshot, payload):
                 "location_slot": index + 1,
                 "filament_id": spool["id"] if spool else None,
                 "filament_name": spool["name"] if spool else None,
+                "catalog_linked": bool(spool and spool["catalog_id"]),
                 "expected_color": spool["color_hex"] if spool else None,
                 "inventory_material": spool["material"] if spool else None,
                 "reported_color": source.get("color") if source else None,
@@ -113,6 +114,7 @@ def compare(conn, snapshot, payload):
             row["selectable"] = bool(
                 spool
                 and not spool["archived"]
+                and not row["catalog_linked"]
                 and source
                 and source.get("occupied") is True
                 and isinstance(row["reported_color"], str)
@@ -177,6 +179,7 @@ def apply_colors(conn, snapshot, payload):
             or place["kind"] != row["location_kind"]
             or not spool
             or spool["archived"]
+            or spool["catalog_id"] is not None
             or spool["id"] != row["filament_id"]
             or spool["color_hex"] != row["expected_color"]
             or spool["material"] != row["inventory_material"]

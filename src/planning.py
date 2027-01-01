@@ -63,7 +63,7 @@ def planning_overview(conn):
     products = {}
     linked_choices = defaultdict(set)
     choice_keys = defaultdict(set)
-    for row, sku, url in spool_rows(conn):
+    for row, sku, url, _ in spool_rows(conn):
         shared_product(row, sku, url)
         product = {field: row[field] for field in PRODUCT_FIELDS}
         key = product_key(product)

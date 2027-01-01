@@ -109,6 +109,6 @@ def mutate_material(conn, method, payload, *, subtype=False):
         conn.execute(f"UPDATE {table} SET name=? WHERE name=?", (name, existing))
         if subtype:
             conn.execute(
-                "UPDATE filaments SET material_subtype=? WHERE material_subtype=?",
+                "UPDATE filaments SET material_subtype=? WHERE material_subtype=? AND catalog_id IS NULL",
                 (name, existing),
             )

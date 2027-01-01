@@ -399,6 +399,8 @@ check the displayed spool/material/before-and-after colors, select individual
 changes and explicitly save them. No rows are selected automatically. Empty,
 unknown, missing-spool, unchanged-color and unavailable-color rows cannot be
 applied. Material-name differences are highlighted but do not modify material.
+Catalog-linked spools take their color from the catalog. AMS comparison still shows
+reported color, and catalog-linked colors are excluded from color updates.
 The workflow does not identify a physical spool automatically; the owner must
 verify that the mapped inventory spool is the roll actually loaded.
 

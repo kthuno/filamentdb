@@ -394,11 +394,16 @@ class ReadRoutes:
         if path in ("/api/filaments", "/api/export"):
             with closing(connect()) as conn:
                 rows = []
-                for row, sku, url in spool_rows(conn):
+                for row, sku, url, group in spool_rows(conn):
                     if path == "/api/export":
                         row.pop("catalog_id")
                     else:
                         row["etag"] = spool_etag(row)
+                        if group:
+                            row["catalog_product"] = {
+                                "product": group["product"],
+                                "color_name": group["color_name"],
+                            }
                     rows.append(shared_product(row, sku, url))
             if path == "/api/export":
                 output = io.StringIO()

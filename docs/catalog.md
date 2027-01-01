@@ -17,17 +17,24 @@ all RFID codes and includes inventory from each variant.
 - Combine the material buttons, subtype picker, and search to narrow the catalog.
   Subtype options come from the catalog product names, such as Basic for PLA Basic.
 - **Create spool** opens the standard editor with the variant reference and
-  product defaults. The selected inventory material, observed color, weight,
-  purchase details, location, and usage belong to the spool.
+  product information. The catalog supplies manufacturer, material, subtype,
+  color name, color, opacity, SKU and product link for a linked spool. The first
+  catalog color is used for the inventory swatch. Weight, purchase details,
+  location and usage belong to the individual spool.
 - **Link existing spools** suggests active variants for matching Bambu RFID IDs
-  or SKUs. A SKU can identify several variants, so review each proposed link.
-  Enter an RFID variant ID to link a Bambu spool without a match.
+  or SKUs. Approve unambiguous matches together, or review the suggestions
+  by product and deselect groups before approval. Search the manual review list
+  for spools with ambiguous matches, conflicting product links or no match.
+  Search by product, color, SKU, or RFID and choose from up to eight results.
+  The picker starts with suggestions for the selected spool.
 - A single existing product link moves to the catalog when the spools are
   linked. If the selected spools and the variant have conflicting links,
   review the source links and edit the spool or catalog link before retrying.
 - **Edit product link** updates the link for every spool connected to the
   variant. Inventory, CSV, labels, and planning receive the shared product ID
-  and URL. Existing spool IDs, QR links, locations, and usage are preserved.
+  and URL. The spool editor displays the linked product with a direct catalog
+  link and read-only catalog fields. Existing spool IDs, QR links, locations,
+  and usage are preserved.
 
 Physical AMS mapping and reconciliation live under **Locations → AMS mapping**.
 Catalog variants describe filament products and can be shared by multiple rolls.

@@ -68,6 +68,20 @@ class PrinterSyncTest(unittest.TestCase):
             conn.execute("BEGIN IMMEDIATE")
             apply_colors(conn, self.snapshot, {"rows": rows})
 
+    def test_catalog_colors_cannot_be_overwritten_by_ams(self):
+        before_link = self.preview()[0]
+        self.assertTrue(before_link["selectable"])
+        with database.connect() as conn:
+            conn.execute(
+                "UPDATE filaments SET catalog_id=? WHERE id=?", ("A00-A0", self.spool)
+            )
+        linked = self.preview()[0]
+        self.assertTrue(linked["catalog_linked"])
+        self.assertFalse(linked["selectable"])
+        with self.assertRaises(SyncConflict):
+            self.apply([before_link])
+        self.assertEqual(self.row()["color_hex"], "#000000")
+
     def test_placements_swap_preserves_roll_identity_and_rejects_stale_preview(self):
         self.snapshot["ams_units"][0]["slots"].append(
             {"id": "1", "occupied": True, "material": "PLA", "color": "#000000"}

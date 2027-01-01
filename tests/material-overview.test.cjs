@@ -160,14 +160,23 @@ test('quick consumption prefers remembered available spool, then active spools',
 
 test('add more copies product fields but resets individual spool state', () => {
   const fields = {};
-  const keys = ['id','catalog_id','quantity','name','manufacturer','material','color','color_hex','transparency','product_id','product_url','purchase_format','weight','remaining','price','diameter','nozzle_temp','bed_temp','purchase_date','opened_date','location','active_slot','notes'];
+  const keys = ['id','catalog_id','quantity','name','manufacturer','material','material_subtype','color','color_hex','transparency','product_id','product_url','purchase_format','weight','remaining','price','diameter','nozzle_temp','bed_temp','purchase_date','opened_date','location','active_slot','notes'];
   for(const key of keys) fields[key] = {value:'',focus(){}};
   fields.namedItem = key => fields[key];
   nodes.get('#form').elements = fields;
   nodes.get('#form').reset = () => { for(const key of keys) fields[key].value = ''; fields.quantity.value='1'; };
   context.document.querySelector('#editor').showModal = () => {};
-  vm.runInContext(`inventoryState.spools = [{id:7,name:'Blue PLA',manufacturer:'Test',material:'PLA Basic',weight:1000,remaining:125,active_slot:'AMS 1',location:'Old box',opened_date:'2026-01-01',manually_in_use:1,notes:'Old note',price:150,product_url:'https://shop.example/pla',catalog_id:'A01-B6'}]; edit(7)`,context);
+  vm.runInContext(`inventoryState.spools = [{id:7,name:'Blue PLA',manufacturer:'Test',material:'PLA Basic',weight:1000,remaining:125,active_slot:'AMS 1',location:'Old box',opened_date:'2026-01-01',manually_in_use:1,notes:'Old note',price:150,product_url:'https://shop.example/pla',catalog_id:'A01-B6',product_id:'11602',catalog_product:{product:'PLA Matte',color_name:'Dark Blue'}}]; edit(7)`,context);
   assert.equal(context.document.querySelector('#spool-manually-in-use').checked,true);
+  assert.equal(fields.product_id.readOnly,true);
+  assert.equal(fields.product_url.readOnly,true);
+  assert.equal(fields.manufacturer.readOnly,true);
+  assert.equal(fields.color.readOnly,true);
+  for (const key of ['material','material_subtype','color_hex','transparency']) assert.equal(fields[key].disabled,true);
+  assert.equal(fields.product_id.value,'11602');
+  assert.equal(nodes.get('#spool-catalog-summary').hidden,false);
+  assert.equal(nodes.get('#spool-catalog-name').textContent,'PLA Matte · Dark Blue');
+  assert.equal(nodes.get('#spool-catalog-link').href,'#catalog/A01-B6');
   vm.runInContext('addMore(7)',context);
   assert.equal(context.document.querySelector('#spool-manually-in-use').checked,false);
   assert.equal(fields.catalog_id.value,'A01-B6');
@@ -181,6 +190,13 @@ test('add more copies product fields but resets individual spool state', () => {
   assert.equal(fields.notes.value,'');
   assert.equal(fields.id.value,'');
   assert.match(fields.purchase_date.value,/^\d{4}-\d{2}-\d{2}$/);
+  vm.runInContext('edit()',context);
+  assert.equal(fields.product_id.readOnly,false);
+  assert.equal(fields.product_url.readOnly,false);
+  assert.equal(fields.manufacturer.readOnly,false);
+  assert.equal(fields.color.readOnly,false);
+  for (const key of ['material','material_subtype','color_hex','transparency']) assert.equal(fields[key].disabled,false);
+  assert.equal(nodes.get('#spool-catalog-summary').hidden,true);
 });
 
 test('spool editor opens read-only print history for the selected roll', async () => {
@@ -1197,10 +1213,13 @@ test('filament type sort groups filtered cards by base material and orders names
 });
 
 test('catalog cards show full-width swatches with distinct bands for multicolor filament', async () => {
-  const base = {id:'A00-A0',aliases:['A00-A0'],active_aliases:['A00-A0'],sku:'10300',material:'PLA',color_name:'Orange 10',product:'PLA Basic',spools:[],active:true};
-  const catalog = {unmatched:[{id:7,name:'Blue <PLA>',product_id:'10300',label_token:'permanent',candidates:['A00-A0']}],variants:[
-    {...base,color_hexes:['FF6A13FF']},
-    {...base,id:'A05-T2',color_name:'Orange 2',material:'PLA-CF',product:'PLA-CF',aliases:['A05-T2'],active_aliases:['A05-T2'],color_hexes:['0047BBFF','7D1B4980','red;display:none']},
+  const base = {id:'A00-A0',aliases:['A00-A0'],active_aliases:['A00-A0'],sku:'10300',material:'PLA',color_name:'Orange 10',product:'PLA Basic',spool_fields:{material_subtype:'Basic'},spools:[],active:true};
+  const catalog = {unmatched:[
+    {id:7,name:'Orange stock',product_id:'10300',label_token:'permanent',candidates:['A00-A0']},
+    {id:8,name:'Blue <PLA>',product_id:'10300',label_token:'manual',candidates:['A00-A0','A05-T2']},
+  ],variants:[
+    {...base,color_hexes:['FF6A13FF'],spools:[{id:10,label_token:'in-stock',remaining:125}]},
+    {...base,id:'A05-T2',color_name:'Orange 2',material:'PLA-CF',product:'PLA-CF',spool_fields:{material_subtype:''},aliases:['A05-T2'],active_aliases:['A05-T2'],spools:[{remaining:0},{archived:1,remaining:100}],color_hexes:['0047BBFF','7D1B4980','red;display:none']},
   ]};
   const fetch = context.fetch;
   context.fetch = async () => ({ok:true,json:async () => catalog});
@@ -1211,10 +1230,21 @@ test('catalog cards show full-width swatches with distinct bands for multicolor 
   }
   const markup = nodes.get('#catalog-cards').innerHTML;
   assert.equal((markup.match(/class="catalog-card-swatch"/g) || []).length,2);
+  assert.equal((markup.match(/class="catalog-stock-ribbon"/g) || []).length, 1);
+  assert.match(markup, /catalog-stock-ribbon">På lager<\/span>[\s\S]*?data-create="A00-A0"/);
   assert.match(markup,/background:#FF6A13FF/);
   assert.match(markup,/linear-gradient\(135deg, #0047BBFF 0% 50%, #7D1B4980 50% 100%\)/);
   assert.doesNotMatch(markup,/display:none/);
   assert.match(markup, /<dt>SKU<\/dt><dd>10300<\/dd>[\s\S]*?<dt>RFID<\/dt><dd>A00-A0<\/dd>/);
+  const dialog = nodes.get('#catalog-link-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  context.document.querySelector('#catalog-link-swatch').style = {};
+  nodes.get('#catalog-cards').onclick({target:{closest:() => ({dataset:{link:'A00-A0'}})}});
+  assert.equal(dialog.open, true);
+  assert.equal(nodes.get('#catalog-link-variant').textContent, 'Orange 10');
+  assert.equal(nodes.get('#catalog-link-product').textContent, 'PLA Basic');
+  assert.equal(nodes.get('#catalog-link-identifiers').textContent, 'SKU 10300 · RFID A00-A0');
+  assert.equal(nodes.get('#catalog-link-swatch').style.background, '#FF6A13FF');
   const sort = nodes.get('#catalog-sort');
   const cardOrder = () => [...nodes.get('#catalog-cards').innerHTML.matchAll(/data-create="([^"]+)"/g)]
     .map(match => match[1]);
@@ -1226,8 +1256,21 @@ test('catalog cards show full-width swatches with distinct bands for multicolor 
   sort.onchange();
   const matches = nodes.get('#catalog-match-list').innerHTML;
   assert.match(matches, /Blue &lt;PLA&gt;/);
-  assert.match(matches, /value="A00-A0"[\s\S]*?aria-describedby="catalog-suggestions-7"/);
-  assert.equal(nodes.get('#catalog-match-count').textContent, 1);
+  assert.match(matches, /type="search" data-variant-search[\s\S]*?aria-describedby="catalog-suggestions-8"/);
+  assert.doesNotMatch(matches, /<datalist/);
+  assert.doesNotMatch(matches, /Orange stock/);
+  assert.match(nodes.get('#catalog-ready-list').innerHTML, /name="product" value="A00-A0" checked/);
+  assert.equal(nodes.get('#catalog-match-count').textContent, 2);
+  const originalFetch = context.fetch;
+  try {
+    context.fetch = async () => ({ok:true,json:async () => catalog});
+    await context.loadCatalog('A05-T2');
+    assert.deepEqual(cardOrder(), ['A05-T2']);
+  } finally {
+    context.fetch = originalFetch;
+    nodes.get('#catalog-search').value = '';
+    nodes.get('#catalog-search').oninput();
+  }
   const options = nodes.get('#catalog-material-options');
   assert.match(options.innerHTML, /value="" checked/);
   assert.match(options.innerHTML, /value="PLA-CF"/);
@@ -1259,4 +1302,59 @@ test('catalog cards show full-width swatches with distinct bands for multicolor 
     search.value = '';
   }
 
+});
+
+
+test('catalog batch suggestions group exact matches and keep link conflicts for manual review', () => {
+  const clean = {id:'A00-A0',product_url:'https://shop.example/orange'};
+  const conflict = {id:'A05-T2',product_url:''};
+  const byId = new Map([[clean.id, clean], ['A00-A00', clean], [conflict.id, conflict]]);
+  const rows = [
+    {id:1,candidates:['A00-A0']},
+    {id:2,candidates:['A00-A00'],product_url:clean.product_url},
+    {id:3,candidates:['A00-A0','A05-T2']},
+    {id:4,candidates:[]},
+    {id:5,candidates:['A05-T2'],product_url:'https://shop.example/blue'},
+    {id:6,candidates:['A05-T2'],product_url:'https://other.example/blue'},
+  ];
+  const {groups, manual} = context.partitionMatches(rows, byId);
+  assert.deepEqual([...groups.keys()], ['A00-A0']);
+  assert.deepEqual(Array.from(groups.get('A00-A0'), spool => spool.id), [1,2]);
+  assert.deepEqual(Array.from(manual, spool => spool.id), [3,4,5,6]);
+  assert.deepEqual(Array.from(manual, spool => Boolean(spool.linkConflict)), [false,false,true,true]);
+});
+
+
+test('manual variant picker starts with suggested variants and limits typed results', async () => {
+  const variants = Array.from({length:12}, (_, id) => ({
+    id:`A00-B${id}`, aliases:[`A00-B${id}`], active_aliases:[`A00-B${id}`], sku:`106${id}`,
+    material:'PLA', product:'PLA Basic', color_name:`Blue ${id}`, color_hexes:['0047BBFF'], spools:[], active:true,
+  }));
+  variants[11].aliases.push('A00-B011');
+  variants[11].active_aliases.push('A00-B011');
+  const fetch = context.fetch;
+  try {
+    context.fetch = async () => ({ok:true,json:async () => ({variants,unmatched:[]})});
+    await context.loadCatalog();
+  } finally {
+    context.fetch = fetch;
+  }
+  const input = {value:''};
+  const results = {};
+  const picker = {
+    dataset:{candidates:'A00-B6'},
+    querySelector(selector) {
+      return {'[data-variant-search]':input,'input[type="hidden"]':{value:''},'.catalog-variant-results':results}[selector];
+    },
+  };
+  context.renderVariantOptions(picker);
+  const ids = () => [...results.innerHTML.matchAll(/data-variant-option="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(ids(), ['A00-B6']);
+  input.value = 'basic blue';
+  context.renderVariantOptions(picker);
+  assert.equal(ids().length, 8);
+  assert.equal(ids()[0], 'A00-B6');
+  input.value = 'A00-B011';
+  context.renderVariantOptions(picker);
+  assert.deepEqual(ids(), ['A00-B011']);
 });
