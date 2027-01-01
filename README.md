@@ -6,6 +6,8 @@ The application brings filament inventory, print planning, and lessons learned t
 
 ![Filament DB dashboard showing inventory totals, active spools, and consumption statistics](docs/images/dashboard.png)
 
+See [Filament catalog](docs/catalog.md) for live Bambu variants, shared product links, and inventory linking.
+
 ## From spool to finished print
 
 - **Find what you have.** See how much filament is left on each spool, where it is stored, and what is loaded in the AMS. Give each spool its own QR label so you can pull up its record by scanning it. [Inventory and locations](docs/inventory-and-locations.md)

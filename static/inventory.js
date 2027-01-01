@@ -90,7 +90,7 @@ function renderMaterialOverview(materials, inventory) {
 }
 function groupFilaments(records, byLocation = false) {
   const groups = new Map();
-  const fields = ['name', 'manufacturer', 'material', 'material_subtype', 'product_id', 'product_url', 'color', 'color_hex', 'transparency', 'diameter', 'weight', 'purchase_format', 'archived'];
+  const fields = ['name', 'manufacturer', 'material', 'material_subtype', 'catalog_id', 'product_id', 'product_url', 'color', 'color_hex', 'transparency', 'diameter', 'weight', 'purchase_format', 'archived'];
   for (const spool of records) {
     const keyParts = fields.map(field => field === 'color_hex' ? (spool.color_hex || '').toUpperCase() : spool[field] ?? '');
     if (byLocation) {
@@ -187,6 +187,8 @@ function edit(id) {
     const field = form.elements.namedItem(key);
     if (field) field.value = value;
   }
+  form.elements.catalog_id.value = spool?.catalog_id || '';
+  lockCatalogProduct(form);
   if (spool?.material && !form.elements.material.value) {
     const option = document.createElement('option');
     option.value = option.textContent = spool.material;
@@ -206,12 +208,42 @@ function edit(id) {
   populateLocations(id);
   $('#editor').showModal();
 }
+function lockCatalogProduct(form) {
+  const linked = Boolean(form.elements.catalog_id.value);
+  form.elements.product_id.readOnly = linked;
+  form.elements.product_url.readOnly = linked;
+  $('#spool-catalog-link').hidden = !linked;
+}
+function createCatalogSpool(variant) {
+  edit();
+  const form = $('#form');
+  const hex = variant.color_hexes[0];
+  const materials = inventoryState.materialTypes;
+  const values = {
+    catalog_id: variant.id,
+    name: [variant.product, variant.color_name].filter(Boolean).join(' · ') || variant.id,
+    manufacturer: 'Bambu Lab',
+    material: [variant.product, variant.material].map(value =>
+      materials.find(name => value && materialKey(name) === materialKey(value))).find(Boolean) || '',
+    color: variant.color_name || '',
+    color_hex: '#' + hex.slice(0, 6),
+    transparency: hex.slice(6).toUpperCase() === 'FF' ? 'opaque' : 'transparent',
+    product_id: variant.sku,
+    product_url: variant.product_url,
+  };
+  if (variant.weight) {
+    values.weight = variant.weight;
+    values.remaining = variant.weight;
+  }
+  for (const [key, value] of Object.entries(values)) form.elements[key].value = value;
+  lockCatalogProduct(form);
+}
 function addMore(id) {
   const source = inventoryState.spools.find(s => s.id === id);
   if (!source) return;
   edit();
   const form = $('#form');
-  for (const key of ['name','manufacturer','material','material_subtype','color','color_hex','transparency','product_id','product_url','purchase_format','weight','diameter','price','nozzle_temp','bed_temp']) {
+  for (const key of ['catalog_id','name','manufacturer','material','material_subtype','color','color_hex','transparency','product_id','product_url','purchase_format','weight','diameter','price','nozzle_temp','bed_temp']) {
     if (form.elements.namedItem(key)) form.elements.namedItem(key).value = source[key] ?? '';
   }
   form.elements.material.value = inventoryState.materialTypes.find(
@@ -221,17 +253,20 @@ function addMore(id) {
   const today = new Date();
   form.elements.purchase_date.value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   $('#modal-title').textContent = t("ui.tilfoej_flere_af_samme_filament_170c70");
+  lockCatalogProduct(form);
   form.elements.quantity.focus();
 }
 async function handleSpoolLink() {
   if (!inventoryState.loaded) return;
   const hash = window.location.hash;
-  if (!hash.startsWith('#spool/')) { lastHandledLink = null; return; }
+  const editing = hash.startsWith('#edit-spool/');
+  if (!editing && !hash.startsWith('#spool/')) { lastHandledLink = null; return; }
   if (lastHandledLink === hash) return;
   lastHandledLink = hash;
-  const spool = inventoryState.spools.find(s => '#spool/' + s.label_token === hash);
+  const spool = inventoryState.spools.find(s => s.label_token === hash.split('/')[1]);
   if (!spool) { notify(t("ui.spolen_i_linket_findes_ikke_laengere_128284")); return; }
-  await openConsumption(spool.id);
+  if (editing) edit(spool.id);
+  else await openConsumption(spool.id);
 }
 
 function initInventory() {
@@ -241,6 +276,7 @@ function initInventory() {
     const spool = inventoryState.spools.find(item => item.id === id);
     if (spool) return openSpoolPrintHistory(spool);
   };
+  $('#spool-catalog-link').onclick = () => $('#editor').close();
   $('#close').onclick = $('#cancel').onclick = () => $('#editor').close();
   $('#cards').onclick = async e => { const label = e.target.closest('[data-spool-label]'); if(label) { if(label.disabled)return; label.disabled=true; try { await openInventoryLabel(Number(label.dataset.spoolLabel)); } catch(error) { notify(error.message); } finally { label.disabled=false; } return; } const more = e.target.closest('[data-more]'); if(more) { addMore(Number(more.dataset.more)); return; } const consume = e.target.closest('[data-consume]'); if (consume) { openConsumption(Number(consume.dataset.consume)); return; } if (e.target.closest('button, a, summary')) return; const target = e.target.closest('[data-edit]'); if(target) { edit(Number(target.dataset.edit)); return; } const card = e.target.closest('[data-expand]'); if(card && !e.target.closest('details')) card.querySelector('details').open = true; };
   $('#cards').onkeydown = event => { if (!['Enter', ' '].includes(event.key) || !event.target.matches('[data-edit], [data-expand]')) return; event.preventDefault(); event.target.click(); };
@@ -331,4 +367,4 @@ function initInventory() {
   $('#open-product-link').onclick = () => { const link = productLink($('#product-url').value.trim()); if (!link) { $('#form-error').textContent = t("ui.indtast_et_gyldigt_produktlink_med_http_eller_ht_633e6a"); $('#product-url').focus(); return; } window.open(link, '_blank', 'noopener,noreferrer'); };
 }
 
-export { edit, handleSpoolLink, initInventory, populateMaterialTypes, renderInventory, resetSpoolLink, summarizeMaterials };
+export { createCatalogSpool, edit, handleSpoolLink, initInventory, populateMaterialTypes, renderInventory, resetSpoolLink, summarizeMaterials };

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
 from .build_plates import save_build_plate
+from .catalog import attach_spools, fetch_catalog, replace_catalog, save_link
 from .consumption import register_consumption, undo_consumption
 from .database import connect, transaction
 from .filaments import archive_filament, save_filament, spool_etag
@@ -144,6 +145,13 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         ):
             identity = int(parts[2]) if len(parts) == 3 else None
             return resource.replace("-", "_"), identity
+        if (
+            self.command == "POST"
+            and parts[:2] == ["api", "catalog"]
+            and len(parts) == 3
+            and parts[2] in {"refresh", "link", "attach"}
+        ):
+            return "catalog_" + parts[2], None
         if parts == ["api", "projects", "import"] and self.command == "POST":
             return "project_import", None
         if resource == "files" and (
@@ -278,6 +286,8 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                     "prints": 800000,
                 }.get(resource, 64000)
                 payload = self.read_json(limit)
+            if resource == "catalog_refresh":
+                payload = fetch_catalog()
             with transaction() as conn:
                 # SQLite serializes writers here; the MySQL adapter locks its shared lock row.
                 # Domain helpers must not commit: stock, history and AMS slots succeed together.
@@ -285,7 +295,10 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
                 status = self.apply_mutation(conn, resource, identity, payload)
                 if status is None:
                     return
-                if resource not in {"printer_colors", "printer_profiles"}:
+                if resource not in {
+                    "printer_colors",
+                    "printer_profiles",
+                } and not resource.startswith("catalog_"):
                     sync_ams_slots(conn)
             committed = True
             if resource == "printer_profiles":
@@ -336,6 +349,14 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
 
     def apply_mutation(self, conn, resource, identity, payload):
         """Dispatch one write within the transaction, returning its success status."""
+        if resource.startswith("catalog_"):
+            operations = {
+                "catalog_refresh": replace_catalog,
+                "catalog_link": save_link,
+                "catalog_attach": attach_spools,
+            }
+            operations[resource](conn, payload)
+            return 200
         if resource == "printer_profiles":
             save_printer(conn, identity, payload, self.command)
             return 201 if self.command == "POST" else 200

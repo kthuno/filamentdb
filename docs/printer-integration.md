@@ -393,7 +393,7 @@ AMS label. The API identifiers and normalized hardware metadata are unchanged.
 
 ## Reviewed color synchronization with Inventory
 
-Printer includes a collapsible **Compare with Inventory** workflow. Map each
+Locations includes a collapsible **AMS mapping** workflow. Map each
 reported AMS ID to one existing AMS inventory location, fetch a comparison,
 check the displayed spool/material/before-and-after colors, select individual
 changes and explicitly save them. No rows are selected automatically. Empty,
@@ -435,8 +435,8 @@ storage failure is reported inline; synchronization is never automatic.
 ## Reviewed AMS placement updates
 
 On **Locations**, use **Update from AMS** on an AMS 2 Pro or AMS HT card.
-First link the physical unit to the location in **Compare with Inventory** on
-the Printer page. The location action uses that browser's saved mapping.
+First link the physical unit to the location in **AMS mapping** on
+the Locations page. The location action uses that browser's saved mapping.
 
 For a reported occupied slot, the dialog suggests an inventory roll with the
 same material and color. Among eligible rolls it prefers the lowest positive
