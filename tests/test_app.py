@@ -835,6 +835,121 @@ class ApiTest(unittest.TestCase):
                     json.load(self.request("/api/filaments"))[0]["remaining"], 0.3
                 )
 
+    def test_catalog_refresh_linking_and_shared_product_details(self):
+        from src.catalog import parse_catalog
+
+        variant = {
+            "id": "A01-B6",
+            "sku": "11602",
+            "product": "PLA Matte",
+            "material": "PLA",
+            "color_name": "Dark Blue",
+            "color_hexes": ["042F56FF"],
+            "weight": 1000,
+        }
+        sibling = dict(variant, id="A01-B7", color_hexes=["123456FF"])
+        alias = dict(variant, id="A01-B06")
+        with self.assertRaises(ValueError):
+            parse_catalog([variant, variant])
+        self.assertIn("A01-B8", parse_catalog([dict(variant, id="A01-B8", sku="")]))
+        with patch(
+            "src.http_server.fetch_catalog",
+            return_value=parse_catalog([variant, sibling, alias]),
+        ):
+            self.request("/api/catalog/refresh", "POST", {}).close()
+
+        sample = {
+            "name": "Catalog test roll",
+            "manufacturer": "Bambu Lab",
+            "material": "PLA",
+            "color_hex": "#042f56",
+            "weight": 1000,
+            "remaining": 850,
+            "price": 0,
+            "diameter": 1.75,
+            "nozzle_temp": 0,
+            "bed_temp": 0,
+            "product_id": "11602",
+            "product_url": "https://shop.example/blue",
+        }
+
+        def spool():
+            return next(
+                row
+                for row in json.load(self.request("/api/filaments"))
+                if row["name"] == sample["name"]
+            )
+
+        def cleanup():
+            with database.connect() as conn:
+                conn.execute("DELETE FROM filaments WHERE name LIKE 'Catalog test%'")
+                conn.execute("DELETE FROM filament_catalog")
+
+        self.addCleanup(cleanup)
+        self.request("/api/filaments", "POST", sample).close()
+        original = spool()
+        catalog = json.load(self.request("/api/catalog"))
+        match = next(row for row in catalog["unmatched"] if row["id"] == original["id"])
+        self.assertEqual(match["candidates"], ["A01-B06", "A01-B7"])
+        self.assertEqual(len(catalog["variants"]), 2)
+        self.assertEqual(catalog["variants"][0]["aliases"], ["A01-B06", "A01-B6"])
+        link = [{"spool_id": original["id"], "catalog_id": "A01-B6"}]
+        self.request(
+            "/api/catalog/link",
+            "POST",
+            {"id": "A01-B6", "product_url": "https://different.example/blue"},
+        ).close()
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/api/catalog/attach", "POST", link)
+        self.assertEqual(error.exception.code, 400)
+        error.exception.close()
+        self.assertIsNone(spool()["catalog_id"])
+        self.request(
+            "/api/catalog/link", "POST", {"id": "A01-B6", "product_url": ""}
+        ).close()
+        self.request("/api/catalog/attach", "POST", link).close()
+        linked = spool()
+        for field in ("id", "label_token", "remaining", "product_id", "product_url"):
+            self.assertEqual(linked[field], original[field])
+        self.assertEqual(linked["catalog_id"], "A01-B6")
+        self.request(
+            "/api/filaments",
+            "POST",
+            dict(sample, name="Catalog test new", catalog_id="A01-B06"),
+        ).close()
+        edited = {
+            key: value for key, value in linked.items() if key in validation.FIELDS
+        }
+        edited["notes"] = "Still editable"
+        self.request(
+            f"/api/filaments/{linked['id']}",
+            "PUT",
+            edited,
+            {"If-Match": linked["etag"]},
+        ).close()
+
+        url = "https://shop.example/shared-blue"
+        self.request(
+            "/api/catalog/link", "POST", {"id": "A01-B6", "product_url": url}
+        ).close()
+        with patch(
+            "src.http_server.fetch_catalog", return_value=parse_catalog([sibling])
+        ):
+            self.request("/api/catalog/refresh", "POST", {}).close()
+        with patch(
+            "src.http_server.fetch_catalog", side_effect=ValueError("Invalid feed")
+        ):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.request("/api/catalog/refresh", "POST", {})
+            error.exception.close()
+        catalog = json.load(self.request("/api/catalog"))
+        retired = next(row for row in catalog["variants"] if "A01-B6" in row["aliases"])
+        self.assertEqual(retired["active"], 0)
+        self.assertEqual(retired["product_url"], url)
+        self.assertEqual(len(retired["spools"]), 2)
+        self.assertEqual(spool()["product_url"], url)
+        self.assertIn(url.encode(), self.request("/api/export").read())
+
     def test_consumption_updates_only_selected_spool_and_preserves_history(self):
         sample = {
             "name": "Usage PLA",
@@ -2123,6 +2238,7 @@ class MigrationTest(unittest.TestCase):
                         "location_slot": None,
                         "id": 1,
                         "name": "Existing PLA",
+                        "catalog_id": None,
                         "manually_in_use": 0,
                         "material_subtype": "",
                         "purchase_format": "unknown",

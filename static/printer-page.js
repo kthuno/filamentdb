@@ -181,7 +181,7 @@ async function pollPrinter() {
   }
 }
 function updatePrinterVisibility(selected) {
-  active = selected === 'dashboard' || selected === 'printer';
+  active = selected === 'dashboard' || selected === 'printer' || selected === 'locations';
   generation += 1;
   clearTimeout(timer);
   timer = null;
@@ -199,6 +199,6 @@ function initPrinter() {
     if (wanted() && !pending) void pollPrinter();
   });
   window.addEventListener('pagehide', () => updatePrinterVisibility(''));
-  window.addEventListener('pageshow', () => updatePrinterVisibility(window.location.hash === '#printer' ? 'printer' : (!window.location.hash || window.location.hash === '#dashboard') ? 'dashboard' : ''));
+  window.addEventListener('pageshow', () => updatePrinterVisibility(['#printer', '#locations'].includes(window.location.hash) ? window.location.hash.slice(1) : (!window.location.hash || window.location.hash === '#dashboard') ? 'dashboard' : ''));
 }
 export { initPrinter, updatePrinterVisibility };

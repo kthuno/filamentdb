@@ -9,6 +9,7 @@ from contextlib import closing
 from time import perf_counter
 from urllib.parse import parse_qs, quote, urlparse
 
+from .catalog import catalog_overview, shared_product, spool_rows
 from .config import ROOT, VERSION
 from .database import connect
 from .designer_assets import designer_asset
@@ -25,6 +26,9 @@ from .validation import FIELDS
 class ReadRoutes:
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/catalog":
+            with closing(connect()) as conn:
+                return self.respond(200, catalog_overview(conn))
         if path == "/api/printers":
             with closing(connect()) as conn:
                 return self.respond(200, {"models": MODELS, "profiles": profiles(conn)})
@@ -389,10 +393,13 @@ class ReadRoutes:
             return self.respond(200, rows)
         if path in ("/api/filaments", "/api/export"):
             with closing(connect()) as conn:
-                rows = [
-                    dict(row)
-                    for row in conn.execute("SELECT * FROM filaments ORDER BY id DESC")
-                ]
+                rows = []
+                for row, sku, url in spool_rows(conn):
+                    if path == "/api/export":
+                        row.pop("catalog_id")
+                    else:
+                        row["etag"] = spool_etag(row)
+                    rows.append(shared_product(row, sku, url))
             if path == "/api/export":
                 output = io.StringIO()
                 writer = csv.DictWriter(
@@ -419,8 +426,6 @@ class ReadRoutes:
                     ("\ufeff" + output.getvalue()).encode(),
                     "text/csv; charset=utf-8",
                 )
-            for row in rows:
-                row["etag"] = spool_etag(row)
             return self.respond(200, rows)
         if path == "/manifest.webmanifest":
             manifest = json.loads(
@@ -548,6 +553,7 @@ class ReadRoutes:
             "/prints.js": ("prints.js", "text/javascript; charset=utf-8"),
             "/spool-option.js": ("spool-option.js", "text/javascript; charset=utf-8"),
             "/spool-picker.js": ("spool-picker.js", "text/javascript; charset=utf-8"),
+            "/catalog.js": ("catalog.js", "text/javascript; charset=utf-8"),
             "/locations.js": ("locations.js", "text/javascript; charset=utf-8"),
             "/bootstrap.js": ("bootstrap.js", "text/javascript; charset=utf-8"),
             "/files.js": ("files.js", "text/javascript; charset=utf-8"),

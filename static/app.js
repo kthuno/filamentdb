@@ -1,3 +1,4 @@
+import { initCatalog, loadCatalog } from './catalog.js';
 import { loadPrinterAdmin } from './printer-admin.js';
 import { initAdministration, loadMaterialTypeAdmin, loadVersionInfo, loadDatabaseStatus, openAdministrationSection } from './administration.js';
 import { initI18n, initLanguagePicker, translateDocument, t, th } from './i18n.js';
@@ -22,9 +23,10 @@ async function switchView() {
     if(window.history?.replaceState)window.history.replaceState(null,'',hash);
     else window.location.hash=hash;
   }
-  const pages = ['dashboard','printer','archive','usage','projects','files','knowledge','locations','qr-labels','admin'];
-  const selected = hash === '#admin' || hash.startsWith('#admin/') ? 'admin' : hash === '#files' || hash.startsWith('#files/') ? 'files' : hash === '#knowledge' || hash.startsWith('#knowledge/') ? 'knowledge' : pages.find(page => hash === '#'+page) || (hash.startsWith('#spool/') || hash === '#cards' ? 'archive' : 'dashboard');
-  if (!hash.startsWith('#spool/')) resetSpoolLink();
+  const pages = ['dashboard','printer','archive','catalog','usage','projects','files','knowledge','locations','qr-labels','admin'];
+  const spoolRoute = hash.startsWith('#spool/') || hash.startsWith('#edit-spool/');
+  const selected = hash === '#admin' || hash.startsWith('#admin/') ? 'admin' : hash === '#files' || hash.startsWith('#files/') ? 'files' : hash === '#knowledge' || hash.startsWith('#knowledge/') ? 'knowledge' : pages.find(page => hash === '#'+page) || (spoolRoute || hash === '#cards' ? 'archive' : 'dashboard');
+  if (!spoolRoute) resetSpoolLink();
   for (const page of pages) {
     const active = page === selected;
     $('#'+page+'-view').hidden = !active;
@@ -47,6 +49,8 @@ async function switchView() {
       loadKnowledgeCategories().catch(error=>{ $('#knowledge-category-error').textContent=error.message; }),
     ]);
     if(window.location.hash===hash)openAdministrationSection(hash);
+  } else if (selected === 'catalog') {
+    await loadCatalog();
   } else if (selected === 'knowledge') {
     await showKnowledgeRoute();
   } else if (selected === 'files') {
@@ -110,6 +114,7 @@ function initApp() {
   initFiles();
   initKnowledge();
   initInventory();
+  initCatalog();
   initDashboard();
   initPrinter();
   initConsumption();

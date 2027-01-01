@@ -2,7 +2,9 @@
 
 import json
 import math
+from collections import defaultdict
 
+from .catalog import shared_product, spool_rows
 from .prints import validate_project_url
 
 PRODUCT_FIELDS = (
@@ -49,11 +51,26 @@ def validate_choices(plate):
         validate_project_url(product["product_url"])
 
 
+def catalog_choice_key(product):
+    return tuple(
+        product[field]
+        for field in PRODUCT_FIELDS
+        if field not in {"product_url", "product_id"}
+    )
+
+
 def planning_overview(conn):
     products = {}
-    for row in conn.execute("SELECT * FROM filaments ORDER BY id"):
+    linked_choices = defaultdict(set)
+    choice_keys = defaultdict(set)
+    for row, sku, url in spool_rows(conn):
+        shared_product(row, sku, url)
         product = {field: row[field] for field in PRODUCT_FIELDS}
         key = product_key(product)
+        choice = catalog_choice_key(product)
+        choice_keys[choice].add(key)
+        if row["catalog_id"] is not None:
+            linked_choices[choice].add(key)
         entry = products.setdefault(
             key, {"product": product, "available": 0, "largest_spool": 0}
         )
@@ -99,6 +116,11 @@ def planning_overview(conn):
                 unresolved.append(reference)
                 continue
             key = product_key(product)
+            # Old project choices can carry a pre-catalog SKU or a previous shop link.
+            if key not in products:
+                choice = catalog_choice_key(product)
+                if len(choice_keys[choice]) == 1 and linked_choices[choice]:
+                    key = next(iter(linked_choices[choice]))
             stock = products.get(
                 key, {"product": product, "available": 0, "largest_spool": 0}
             )

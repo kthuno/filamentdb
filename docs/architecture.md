@@ -130,7 +130,7 @@ the same proportions at page-specific sizes. Individual spool illustrations
 remain separate from the AMS device symbol.
 
 `printer-sync.js` owns the private browser-local AMS/location mapping and reviewed
-color-selection UI. `locations.js` owns the reviewed placement dialog and roll
+color-selection UI on Locations. `locations.js` owns the reviewed placement dialog and roll
 suggestions. `printer_sync.py` signs comparison rows and validates color and
 placement updates against fresh telemetry and current inventory. The HTTP layer
 owns transaction/commit and uses the existing shared write serialization;

@@ -954,3 +954,147 @@ dialog:modal{overflow:auto;overscroll-behavior:contain}
 
 #editor .form-grid .spool-manual-use{flex-direction:row;align-items:center;gap:8px}
 #spool-manually-in-use{margin:0;accent-color:var(--purple)}
+
+#catalog-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+}
+#catalog-cards .card-body {
+  padding: .625rem .75rem;
+}
+#catalog-cards .card-body p {
+  margin: .375rem 0;
+  font-size: .875rem;
+}
+#catalog-cards .spool-card-buttons {
+  gap: .375rem;
+  padding: .25rem 0 0;
+}
+#catalog-cards .spool-card-buttons button,
+#catalog-cards .spool-card-buttons .repurchase {
+  min-height: 2.25rem;
+  padding: .375rem .5rem;
+  font-size: .8125rem;
+}
+
+.catalog-card-identifiers {
+  display: grid;
+  gap: .125rem;
+  margin: .375rem 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.catalog-card-identifiers > div {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: .5rem;
+}
+.catalog-card-identifiers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#catalog-matches summary {
+  cursor: pointer;
+}
+#catalog-match-form {
+  margin-top: .75rem;
+}
+#catalog-match-list {
+  display: grid;
+  gap: .5rem;
+}
+.catalog-match {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: .75rem 1.25rem;
+  padding: .875rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.catalog-match-spool, .catalog-match-choice {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+}
+.catalog-match-spool small, .catalog-match-choice small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.catalog-match-links, .catalog-match-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.catalog-match-footer {
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: .75rem;
+}
+
+.catalog-card-swatch {
+  height: 4.5rem;
+  border-bottom: 1px solid var(--line);
+  background: repeating-conic-gradient(#565968 0% 25%, #343642 0% 50%) 0 0 / 1rem 1rem;
+}
+.catalog-card-swatch > div {
+  height: 100%;
+}
+
+#catalog-material-filter {
+  min-inline-size: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+#catalog-material-filter legend {
+  margin-bottom: .5rem;
+  color: var(--muted);
+}
+#catalog-material-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.catalog-material-option {
+  position: relative;
+}
+.catalog-material-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.catalog-material-option span {
+  display: block;
+  padding: .45rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.catalog-material-option input:checked + span {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: var(--bg);
+}
+.catalog-material-option input:focus-visible + span {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+
+#catalog-subtype-field:not([hidden]), #catalog-sort-field {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex: 0 1 auto;
+}
+#catalog-subtype, #catalog-sort {
+  width: auto;
+  min-width: 10rem;
+}
+
+#catalog-search::placeholder {
+  font-size: .875rem;
+}

@@ -46,7 +46,26 @@ def save_filament(conn, payload, identity=None):
         payload["active_slot"] = ""
     if old and isinstance(payload, dict):
         payload.setdefault("manually_in_use", bool(old["manually_in_use"]))
+    catalog_id = old["catalog_id"] if old else None
+    if isinstance(payload, dict) and "catalog_id" in payload:
+        payload = payload.copy()
+        requested = payload.pop("catalog_id")
+        if requested == "":
+            requested = None
+        if not creating and requested != catalog_id:
+            raise ValueError("Tilknyt eksisterende spoler fra Katalog.")
+        catalog_id = requested
+    if catalog_id is not None:
+        if (
+            not isinstance(catalog_id, str)
+            or not conn.execute(
+                "SELECT id FROM filament_catalog WHERE id=?", (catalog_id,)
+            ).fetchone()
+        ):
+            raise ValueError("Ugyldigt katalogprodukt.")
+        payload = {**payload, "product_id": "", "product_url": ""}
     data = validate(payload)
+    data["catalog_id"] = catalog_id
     if (
         old
         and old["archived"]

@@ -7,6 +7,7 @@ import uuid
 from contextlib import closing, contextmanager, nullcontext
 
 from .archive_links import backfill_print_archive_links, backfill_print_archive_plates
+from .catalog import initialize_catalog
 from .config import DB
 from .knowledge import initialize as initialize_knowledge
 from .label_templates import initialize as initialize_label_templates
@@ -95,6 +96,7 @@ def initialize():
 
         with transaction() as conn:
             mysql_backend.initialize(conn)
+            initialize_catalog(conn, mysql=True)
             initialize_knowledge(conn, mysql=True)
             initialize_material_profiles(conn, mysql=True)
             initialize_label_templates(conn, mysql=True)
@@ -370,5 +372,6 @@ def initialize():
         initialize_material_profiles(conn)
         initialize_label_templates(conn)
         initialize_printer_profiles(conn)
+        initialize_catalog(conn)
         seed_material_profiles(conn)
         sync_ams_slots(conn, migrating=True)
