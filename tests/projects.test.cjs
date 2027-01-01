@@ -195,12 +195,12 @@ test('opening the build plates route directly loads its saved plate types', asyn
   const fresh=vm.createContext({Intl,URL,window:{location:{hash:''},addEventListener(){}},document:{querySelector:query,querySelectorAll:()=>[]}});
   await loadFrontend(fresh);
   const calls=[];
-  fresh.request=async url=>{calls.push(url);return [{id:5,name:'Smooth PEI'}];};
+  fresh.request=async url=>{calls.push(url);return url === '/api/catalog-lists' ? [] : [{id:5,name:'Smooth PEI'}];};
   fresh.window.location.hash='#build-plates';
 
   await vm.runInContext('switchView()',fresh);
   assert.equal(fresh.window.location.hash,'#admin/build-plates');
-  assert.deepEqual(calls,['/api/system-status','/api/printers','/api/printers/status','/api/material-types?details=1','/api/material-subtypes?details=1','/api/build-plates','/api/knowledge-categories']);
+  assert.deepEqual(calls,['/api/system-status','/api/printers','/api/printers/status','/api/material-types?details=1','/api/material-subtypes?details=1','/api/catalog-lists','/api/build-plates','/api/knowledge-categories']);
   assert.equal(query('#admin-view').hidden,false);
   assert.match(query('#build-plate-list').innerHTML,/Smooth PEI/);
 });

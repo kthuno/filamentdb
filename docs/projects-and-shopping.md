@@ -48,3 +48,15 @@ Projects have **Number of print plates** (1–1000, default 1). Enter grams/time
 
 - [File archive](file-archive.md)
 - [Prints and consumption](prints-and-consumption.md)
+
+## Catalog wish and shopping lists
+
+In **Administration → Wish and shopping lists**, create a named list. On a
+catalog card, choose **Add to list** and select the destination. A catalog
+variant can be on several lists, with one entry per list.
+
+Expand a list to open its catalog cards, remove entries, or download a CSV.
+The export contains the variant ID, SKU, product, material, color, weight in
+grams, and product URL. List entries reference catalog rows, so they show
+current catalog details and survive catalog refreshes. Removing an entry
+or deleting a list leaves catalog and inventory records intact.

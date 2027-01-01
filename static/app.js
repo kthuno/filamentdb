@@ -1,6 +1,6 @@
 import { initCatalog, loadCatalog } from './catalog.js';
 import { loadPrinterAdmin } from './printer-admin.js';
-import { initAdministration, loadMaterialTypeAdmin, loadVersionInfo, loadDatabaseStatus, openAdministrationSection } from './administration.js';
+import { initAdministration, loadCatalogLists, loadMaterialTypeAdmin, loadVersionInfo, loadDatabaseStatus, openAdministrationSection } from './administration.js';
 import { initI18n, initLanguagePicker, translateDocument, t, th } from './i18n.js';
 import { configureAppActions } from './actions.js';
 import { initConsumption, renderUsageHistory, updateUsageFilterOptions } from './consumption.js';
@@ -45,6 +45,7 @@ async function switchView() {
       loadDatabaseStatus(),
       loadPrinterAdmin(),
       loadMaterialTypeAdmin().catch(error=>{ $('#material-type-error').textContent=error.message; }),
+      loadCatalogLists(),
       loadBuildPlates().catch(error=>{ $('#build-plate-error').textContent=error.message; }),
       loadKnowledgeCategories().catch(error=>{ $('#knowledge-category-error').textContent=error.message; }),
     ]);

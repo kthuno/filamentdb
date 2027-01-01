@@ -117,15 +117,15 @@ test('Administration groups visible cards and places language beside version/dat
   const fs=require('node:fs');
   const html=fs.readFileSync('static/index.html','utf8');
   const admin=html.slice(html.indexOf('<section id="admin-view"'),html.indexOf('</main>'));
-  assert.equal((admin.match(/class="admin-panel admin-scope-/g)||[]).length,6);
+  assert.equal((admin.match(/class="admin-panel admin-scope-/g)||[]).length,7);
   assert.ok(admin.includes('class="printer-profile-advanced"'));
 
-  assert.equal((admin.match(/class="admin-card-header"/g)||[]).length,6);
+  assert.equal((admin.match(/class="admin-card-header"/g)||[]).length,7);
   assert.equal((admin.match(/class="admin-group"/g)||[]).length,2);
   const overview=admin.slice(admin.indexOf('class="admin-overview-grid"'),admin.indexOf('<section id="admin-shared"'));
   assert.ok(overview.includes('id="admin-language"'));
   assert.ok(overview.includes('id="admin-info"'));
-  for(const route of ['language','printers','build-plates','materials','categories','info'])assert.ok(admin.includes('href="#admin/'+route+'"'));
+  for(const route of ['language','printers','build-plates','materials','lists','categories','info'])assert.ok(admin.includes('href="#admin/'+route+'"'));
 });
 
 
@@ -170,4 +170,21 @@ test('database status is inside the database type card with no statistics boxes'
   for(const id of ['admin-db-state','admin-db-latency','admin-db-checked'])assert.ok(databaseCard[1].includes('id="'+id+'"'));
   assert.ok(!html.includes('admin-db-stats'));
   assert.ok(!html.includes('admin-stat-'));
+});
+
+test('catalog lists render escaped names, catalog links and CSV downloads',async()=>{
+  const ui=await setup();
+  ui.context.request=async url=>{
+    assert.equal(url,'/api/catalog-lists');
+    return [{id:7,name:'<Wish>',items:[{id:'FIL-1',catalog_id:'FIL-2',product:'PLA',color_name:'Blue',color_hexes:['123456FF','ABCDEF80','red;display:none']}]}];
+  };
+  await ui.admin.loadCatalogLists();
+  const html=ui.nodes.get('#catalog-lists').innerHTML;
+  assert.match(html,/&lt;Wish&gt;/);
+  assert.match(html,/href="#catalog\/FIL-1"/);
+  assert.ok(html.includes('linear-gradient(135deg, #123456FF 0% 50%, #ABCDEF80 50% 100%)'));
+  assert.doesNotMatch(html,/display:none/);
+  assert.match(html,/data-remove-item="FIL-2"/);
+  assert.match(html,/class="catalog-list-footer">\s*<div class="catalog-list-actions"/);
+  assert.match(html,/href="\/api\/catalog-lists\/7\/export.csv" download/);
 });

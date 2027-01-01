@@ -1,4 +1,6 @@
 import base64
+import csv
+import io
 import json
 import os
 import tempfile
@@ -834,6 +836,84 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(
                     json.load(self.request("/api/filaments"))[0]["remaining"], 0.3
                 )
+
+    def test_catalog_lists_store_links_and_export_current_catalog_data(self):
+        from src.catalog import parse_catalog, replace_catalog
+
+        variant = {
+            "id": "LIST-TEST",
+            "sku": "12345",
+            "product": "PLA",
+            "color_name": "Blå",
+            "color_hexes": ["123456FF"],
+        }
+        alias = dict(variant, id="LIST-TEST-ALIAS")
+        with database.transaction() as conn:
+            replace_catalog(conn, parse_catalog([variant, alias]))
+
+        def cleanup():
+            with database.transaction() as conn:
+                conn.execute("DELETE FROM catalog_list_items")
+                conn.execute("DELETE FROM catalog_lists")
+                conn.execute(
+                    "DELETE FROM filament_catalog WHERE id IN (?,?)",
+                    (variant["id"], alias["id"]),
+                )
+
+        self.addCleanup(cleanup)
+        path = "/api/catalog-lists"
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request(path, "POST", {"name": "  "})
+        self.assertEqual(error.exception.code, 400)
+        error.exception.close()
+        for name in ("Ønsker", "Indkøb"):
+            self.request(path, "POST", {"name": name}).close()
+        lists = {entry["name"]: entry["id"] for entry in json.load(self.request(path))}
+        wish, shopping = (f"{path}/{lists[name]}" for name in ("Ønsker", "Indkøb"))
+        before = json.load(self.request("/api/catalog"))
+        for endpoint, catalog_id in (
+            (wish, variant["id"]),
+            (wish, alias["id"]),
+            (shopping, alias["id"]),
+        ):
+            self.request(
+                endpoint + "/items", "POST", {"catalog_id": catalog_id}
+            ).close()
+        self.assertEqual(json.load(self.request("/api/catalog")), before)
+        self.assertEqual(
+            json.load(self.request(path))[0]["items"][0]["color_hexes"],
+            ["123456FF"],
+        )
+        self.assertEqual(
+            [len(entry["items"]) for entry in json.load(self.request(path))], [1, 1]
+        )
+
+        with database.transaction() as conn:
+            replace_catalog(conn, parse_catalog([dict(alias, color_name=" =2+2")]))
+        with self.request(wish + "/export.csv") as response:
+            self.assertIn("attachment", response.headers["Content-Disposition"])
+            rows = list(
+                csv.DictReader(io.StringIO(response.read().decode("utf-8-sig")))
+            )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["sku"], "12345")
+        self.assertEqual(rows[0]["color_name"], "' =2+2")
+        self.request(wish + "/items/" + variant["id"], "DELETE").close()
+        self.assertEqual(
+            [len(entry["items"]) for entry in json.load(self.request(path))], [1, 0]
+        )
+        self.request(shopping, "DELETE").close()
+        with database.transaction() as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) AS count FROM catalog_list_items"
+                ).fetchone()["count"],
+                0,
+            )
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request(shopping + "/export.csv")
+        self.assertEqual(error.exception.code, 404)
+        error.exception.close()
 
     def test_catalog_refresh_linking_and_shared_product_details(self):
         from src.catalog import parse_catalog
