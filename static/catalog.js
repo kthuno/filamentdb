@@ -1,5 +1,5 @@
 import { load } from './actions.js';
-import { $, esc, productLink, request } from './core.js';
+import { $, esc, notify, productLink, request, swatchBackground } from './core.js';
 import { getLocale, t, th } from './i18n.js';
 import { createCatalogSpool } from './inventory.js';
 
@@ -39,13 +39,6 @@ function renderSubtypeFilter() {
   select.value = subtypes.includes(previous) ? previous : '';
 }
 
-function swatchBackground(variant) {
-  const colors = variant.color_hexes.filter(color => /^[0-9a-f]{8}$/i.test(color));
-  if (colors.length < 2) return colors.length ? `#${colors[0]}` : 'transparent';
-  return `linear-gradient(135deg, ${colors.map((color, index) =>
-    `#${color} ${100 * index / colors.length}% ${100 * (index + 1) / colors.length}%`).join(', ')})`;
-}
-
 function renderCards() {
   const query = $('#catalog-search').value.trim().toLocaleLowerCase(getLocale());
   const exactVariant = catalog.variants.find(variant =>
@@ -64,7 +57,7 @@ function renderCards() {
     const stock = variant.spools.filter(spool => !spool.archived && spool.remaining > 0);
     return `<article class="card">
       ${stock.length ? `<span class="catalog-stock-ribbon">${th('ui.paa_lager_633729')}</span>` : ''}
-      <div class="catalog-card-swatch" aria-hidden="true"><div style="background:${swatchBackground(variant)}"></div></div>
+      <div class="catalog-card-swatch" aria-hidden="true"><div style="background:${swatchBackground(variant.color_hexes)}"></div></div>
       <div class="card-body">
       <div class="spool-card-labels"><span class="badge">${esc(variant.product || variant.material || variant.id)}</span></div>
       <h3>${esc(cardName(variant))}</h3>
@@ -79,6 +72,7 @@ function renderCards() {
       ${variant.link_conflict ? `<p>${th('catalog.link_conflict')}</p>` : ''}
       <div class="spool-card-buttons">
         ${variant.active ? `<button type="button" data-create="${esc(variant.id)}">${th('catalog.add')}</button>` : ''}
+        <button type="button" data-add-to-list="${esc(variant.id)}">${th('lists.add')}</button>
         <button type="button" class="catalog-edit-link" data-link="${esc(variant.id)}">${th('catalog.edit_link')}</button>
         ${url ? `<a class="repurchase" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${th('catalog.buy')}</a>` : ''}
       </div>
@@ -315,12 +309,56 @@ function initCatalog() {
     }
     void write('attach', links, event.submitter, matchError);
   };
-  $('#catalog-cards').onclick = event => {
+  const listDialog = $('#catalog-list-dialog');
+  const listSelect = $('#catalog-list-select');
+  const listSave = $('#catalog-list-add');
+  const listError = $('#catalog-list-error');
+  let listVariant;
+  $('#catalog-list-cancel').onclick = () => listDialog.close();
+  $('#catalog-list-admin-link').onclick = () => listDialog.close();
+  $('#catalog-list-picker').onsubmit = async event => {
+    event.preventDefault();
+    if (listSave.disabled || !listSelect.value) return;
+    listSave.disabled = true;
+    listError.textContent = '';
+    try {
+      await request(`/api/catalog-lists/${listSelect.value}/items`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({catalog_id:listVariant}),
+      });
+      listDialog.close();
+      notify(t('lists.saved'));
+    } catch (failure) {
+      listError.textContent = failure.message;
+    } finally {
+      listSave.disabled = false;
+    }
+  };
+  $('#catalog-cards').onclick = async event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const variant = catalog.variants.find(row => row.id === (button.dataset.create || button.dataset.link));
+    const variant = catalog.variants.find(row => row.id === (button.dataset.create || button.dataset.link || button.dataset.addToList));
     if (!variant) return;
-    if (button.dataset.create) {
+    if (button.dataset.addToList) {
+      button.disabled = true;
+      error.textContent = '';
+      try {
+        const lists = await request('/api/catalog-lists');
+        if (listDialog.open) return;
+        listVariant = variant.id;
+        $('#catalog-list-product').textContent = title(variant);
+        listSelect.innerHTML = lists.map(list =>
+          `<option value="${list.id}">${esc(list.name)}</option>`).join('');
+        $('#catalog-list-empty').hidden = lists.length > 0;
+        listSelect.disabled = listSave.disabled = !lists.length;
+        listError.textContent = '';
+        listDialog.showModal();
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        button.disabled = false;
+      }
+    } else if (button.dataset.create) {
       createCatalogSpool(variant);
     } else {
       linkId = variant.id;
@@ -329,7 +367,7 @@ function initCatalog() {
       $('#catalog-link-identifiers').textContent = [
         variant.sku ? `SKU ${variant.sku}` : '', `RFID ${variant.aliases.join(', ')}`,
       ].filter(Boolean).join(' · ');
-      $('#catalog-link-swatch').style.background = swatchBackground(variant);
+      $('#catalog-link-swatch').style.background = swatchBackground(variant.color_hexes);
       $('#catalog-link-url').value = variant.product_url;
       $('#catalog-link-url').required = variant.link_conflict;
       $('#catalog-link-error').textContent = variant.link_conflict ? t('catalog.link_conflict') : '';

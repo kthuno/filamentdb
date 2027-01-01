@@ -1,6 +1,6 @@
 import { initPrinterAdmin } from './printer-admin.js';
 import { t, th, tn, getLocale } from './i18n.js';
-import { $, esc, request } from './core.js';
+import { $, esc, request, swatchBackground } from './core.js';
 
 let materialsChanged=async()=>{};
 function setupMaterialCatalog(prefix, endpoint, createLabel) {
@@ -115,17 +115,88 @@ async function loadApplicationInfo() {
   try { await Promise.all([loadVersionInfo(),loadDatabaseStatus()]); }
   finally { button.disabled=false; }
 }
+async function loadCatalogLists() {
+  const panel = $('#catalog-lists');
+  try {
+    const lists = await request('/api/catalog-lists');
+    panel.innerHTML = lists.map(list => `<details class="catalog-list-card">
+      <summary>
+        <span class="catalog-list-title">${esc(list.name)}</span>
+        <span class="quantity-badge">${list.items.length}</span>
+      </summary>
+      ${list.items.length ? `<ul role="list">
+        ${list.items.map(item => `<li>
+          <a class="catalog-list-item" href="#catalog/${esc(item.id)}">
+            <span class="catalog-card-swatch" aria-hidden="true"><span style="background:${swatchBackground(item.color_hexes)}"></span></span>
+            <span>
+              <strong>${esc(item.color_name || item.product || item.id)}</strong>
+              ${item.color_name && item.product ? `<small>${esc(item.product)}</small>` : ''}
+            </span>
+          </a>
+          <button type="button" data-remove-item="${esc(item.catalog_id)}" data-list-id="${list.id}">${th('ui.fjern_b52dde')}</button>
+        </li>`).join('')}
+      </ul>` : `<p>${th('lists.empty_items')}</p>`}
+      <div class="catalog-list-footer">
+        <div class="catalog-list-actions">
+          <a href="/api/catalog-lists/${list.id}/export.csv" download>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+            ${th('lists.csv')}
+          </a>
+          <button type="button" class="danger" data-delete-list="${list.id}">${th('lists.delete')}</button>
+        </div>
+      </div>
+    </details>`).join('') || `<p>${th('lists.empty')}</p>`;
+  } catch (error) {
+    $('#catalog-lists-error').textContent = error.message;
+  }
+}
+function initCatalogLists() {
+  const error = $('#catalog-lists-error');
+  async function save(button, path, options, form) {
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      await request('/api/catalog-lists' + path, options);
+      form?.reset();
+      await loadCatalogLists();
+      if (button.dataset.listId) {
+        $('#catalog-lists').querySelector(`[data-delete-list="${button.dataset.listId}"]`)?.closest('details').setAttribute('open', '');
+      }
+    } catch (failure) {
+      error.textContent = failure.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+  $('#catalog-lists-form').onsubmit = event => {
+    event.preventDefault();
+    void save(event.submitter, '', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:$('#catalog-list-name').value}),
+    }, event.currentTarget);
+  };
+  $('#catalog-lists').onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    if (button.dataset.removeItem) {
+      void save(button, `/${button.dataset.listId}/items/${encodeURIComponent(button.dataset.removeItem)}`, {method:'DELETE'});
+    } else if (button.dataset.deleteList && confirm(t('lists.delete_confirm'))) {
+      void save(button, `/${button.dataset.deleteList}`, {method:'DELETE'});
+    }
+  };
+}
 function initAdministration({onMaterialsChanged}) {
   materialsChanged=onMaterialsChanged;
   initPrinterAdmin();
+  initCatalogLists();
   $('#admin-info-refresh').onclick=loadApplicationInfo;
   loadTypes=setupMaterialCatalog('material-type','/api/material-types','admin.material_create');
   loadSubtypes=setupMaterialCatalog('material-subtype','/api/material-subtypes','admin.subtype_create');
 }
-export { initAdministration, loadMaterialTypeAdmin, loadApplicationInfo, loadVersionInfo, loadDatabaseStatus, openAdministrationSection };
+export { initAdministration, loadCatalogLists, loadMaterialTypeAdmin, loadApplicationInfo, loadVersionInfo, loadDatabaseStatus, openAdministrationSection };
 
 function openAdministrationSection(hash) {
-  const targets={printers:'admin-printers',language:'admin-language','build-plates':'build-plates-view',materials:'admin-materials',categories:'admin-categories',info:'admin-info'};
+  const targets={printers:'admin-printers',language:'admin-language','build-plates':'build-plates-view',materials:'admin-materials',categories:'admin-categories',lists:'admin-lists',info:'admin-info'};
   const key=hash.replace(/^#admin\//,'');
   if(!Object.hasOwn(targets,key))return;
   const target=targets[key];

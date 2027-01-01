@@ -10,6 +10,7 @@ from time import perf_counter
 from urllib.parse import parse_qs, quote, urlparse
 
 from .catalog import catalog_overview, shared_product, spool_rows
+from .catalog_lists import list_csv, list_items
 from .config import ROOT, VERSION
 from .database import connect
 from .designer_assets import designer_asset
@@ -26,6 +27,31 @@ from .validation import FIELDS
 class ReadRoutes:
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/catalog-lists":
+            with closing(connect()) as conn:
+                return self.respond(200, list_items(conn))
+        parts = path.split("/")
+        if (
+            len(parts) == 5
+            and parts[1:3] == ["api", "catalog-lists"]
+            and parts[3].isascii()
+            and parts[3].isdigit()
+            and len(parts[3]) <= 18
+            and parts[4] == "export.csv"
+        ):
+            list_id = int(parts[3])
+            with closing(connect()) as conn:
+                lists = list_items(conn, list_id)
+            if not lists:
+                return self.respond(404, {"error": "Listen findes ikke."})
+            return self.respond(
+                200,
+                list_csv(lists[0]["items"]),
+                "text/csv; charset=utf-8",
+                {
+                    "Content-Disposition": f'attachment; filename="catalog-list-{list_id}.csv"'
+                },
+            )
         if path == "/api/catalog":
             with closing(connect()) as conn:
                 return self.respond(200, catalog_overview(conn))

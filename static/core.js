@@ -18,6 +18,13 @@ function formatPrintTime(minutes) {
   return minutes == null ? t("ui.ikke_angivet_898bb9") : t("ui.t_min_221798", {p0: number(Math.floor(minutes/60),0), p1: number(Math.round(minutes%60),0)});
 }
 
+export function swatchBackground(colorHexes = []) {
+  const colors = colorHexes.filter(color => /^[0-9a-f]{8}$/i.test(color));
+  if (colors.length < 2) return colors.length ? `#${colors[0]}` : 'transparent';
+  return `linear-gradient(135deg, ${colors.map((color, index) =>
+    `#${color} ${100 * index / colors.length}% ${100 * (index + 1) / colors.length}%`).join(', ')})`;
+}
+
 export function spoolIllustration(spool) {
   const color = /^#[0-9a-f]{6}$/i.test(spool?.color_hex) ? spool.color_hex : '#a9aabd';
   const transparent = spool?.transparency === 'transparent';

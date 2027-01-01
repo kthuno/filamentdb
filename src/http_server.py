@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 from .build_plates import save_build_plate
 from .catalog import attach_spools, fetch_catalog, replace_catalog, save_link
+from .catalog_lists import change_list, create_list
 from .consumption import register_consumption, undo_consumption
 from .database import connect, transaction
 from .filaments import archive_filament, save_filament, spool_etag
@@ -58,6 +59,23 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
         if len(parts) < 2 or parts[0] != "api":
             return None
         resource = parts[1]
+        if resource == "catalog-lists":
+            if len(parts) == 2 and self.command == "POST":
+                return "catalog_lists", None
+            if (
+                len(parts) >= 3
+                and parts[2].isascii()
+                and parts[2].isdigit()
+                and len(parts[2]) <= 18
+            ):
+                list_id = int(parts[2])
+                if len(parts) == 3 and self.command == "DELETE":
+                    return "catalog_lists", (list_id, None)
+                if parts[3:] == ["items"] and self.command == "POST":
+                    return "catalog_lists", (list_id, None)
+                if len(parts) == 5 and parts[3] == "items" and self.command == "DELETE":
+                    return "catalog_lists", (list_id, parts[4])
+            return None
         if resource == "printers" and (
             (len(parts) == 2 and self.command == "POST")
             or (
@@ -349,6 +367,14 @@ class Handler(ReadRoutes, BaseHTTPRequestHandler):
 
     def apply_mutation(self, conn, resource, identity, payload):
         """Dispatch one write within the transaction, returning its success status."""
+        if resource == "catalog_lists":
+            if identity is None:
+                create_list(conn, payload)
+                return 201
+            if change_list(conn, *identity, payload, self.command):
+                return 200
+            self.respond(404, {"error": "Listen findes ikke."})
+            return None
         if resource.startswith("catalog_"):
             operations = {
                 "catalog_refresh": replace_catalog,
