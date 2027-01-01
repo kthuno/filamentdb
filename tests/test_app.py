@@ -912,6 +912,21 @@ class ApiTest(unittest.TestCase):
         for field in ("id", "label_token", "remaining", "product_id", "product_url"):
             self.assertEqual(linked[field], original[field])
         self.assertEqual(linked["catalog_id"], "A01-B6")
+        self.assertEqual(
+            linked["catalog_product"],
+            {"product": "PLA Matte", "color_name": "Dark Blue"},
+        )
+
+        expected_fields = {
+            "manufacturer": "Bambu Lab",
+            "material": "PLA",
+            "material_subtype": "Matte",
+            "color": "Dark Blue",
+            "color_hex": "#042F56",
+            "transparency": "opaque",
+        }
+        self.assertEqual({key: linked[key] for key in expected_fields}, expected_fields)
+
         self.request(
             "/api/filaments",
             "POST",
@@ -920,13 +935,40 @@ class ApiTest(unittest.TestCase):
         edited = {
             key: value for key, value in linked.items() if key in validation.FIELDS
         }
-        edited["notes"] = "Still editable"
+        edited.update(
+            manufacturer="Other",
+            material="ABS",
+            material_subtype="Basic",
+            color="Red",
+            color_hex="#FF0000",
+            transparency="transparent",
+            notes="Still editable",
+        )
         self.request(
             f"/api/filaments/{linked['id']}",
             "PUT",
             edited,
             {"If-Match": linked["etag"]},
         ).close()
+
+        changed = spool()
+        self.assertEqual(
+            {key: changed[key] for key in expected_fields}, expected_fields
+        )
+        self.assertEqual(changed["notes"], "Still editable")
+        refreshed_variant = dict(variant, color_name="Blue", color_hexes=["01234580"])
+        refreshed_alias = dict(refreshed_variant, id=alias["id"])
+        with patch(
+            "src.http_server.fetch_catalog",
+            return_value=parse_catalog([refreshed_variant, refreshed_alias, sibling]),
+        ):
+            self.request("/api/catalog/refresh", "POST", {}).close()
+        refreshed = spool()
+        self.assertEqual(
+            (refreshed["color"], refreshed["color_hex"], refreshed["transparency"]),
+            ("Blue", "#012345", "transparent"),
+        )
+        self.assertEqual(refreshed["remaining"], original["remaining"])
 
         url = "https://shop.example/shared-blue"
         self.request(
@@ -947,7 +989,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(retired["active"], 0)
         self.assertEqual(retired["product_url"], url)
         self.assertEqual(len(retired["spools"]), 2)
+        self.assertEqual([row["remaining"] for row in retired["spools"]], [850, 850])
         self.assertEqual(spool()["product_url"], url)
+        with database.connect() as conn:
+            record = conn.execute(
+                "SELECT product_id, product_url FROM filaments WHERE id=?",
+                (linked["id"],),
+            ).fetchone()
+        self.assertEqual(dict(record), {"product_id": "", "product_url": ""})
+
         self.assertIn(url.encode(), self.request("/api/export").read())
 
     def test_consumption_updates_only_selected_spool_and_preserves_history(self):

@@ -4,7 +4,9 @@ import json
 import uuid
 from hashlib import sha256
 
+from .catalog import catalog_spool_fields
 from .locations import location_label, valid_location_slot
+from .materials import find_material
 from .validation import validate
 
 
@@ -56,14 +58,19 @@ def save_filament(conn, payload, identity=None):
             raise ValueError("Tilknyt eksisterende spoler fra Katalog.")
         catalog_id = requested
     if catalog_id is not None:
-        if (
-            not isinstance(catalog_id, str)
-            or not conn.execute(
-                "SELECT id FROM filament_catalog WHERE id=?", (catalog_id,)
-            ).fetchone()
-        ):
+        if not isinstance(catalog_id, str):
             raise ValueError("Ugyldigt katalogprodukt.")
-        payload = {**payload, "product_id": "", "product_url": ""}
+        variant = conn.execute(
+            "SELECT metadata FROM filament_catalog WHERE id=?", (catalog_id,)
+        ).fetchone()
+        if variant is None:
+            raise ValueError("Ugyldigt katalogprodukt.")
+        payload = {
+            **payload,
+            **catalog_spool_fields(json.loads(variant["metadata"])),
+            "product_id": "",
+            "product_url": "",
+        }
     data = validate(payload)
     data["catalog_id"] = catalog_id
     if (
@@ -107,25 +114,24 @@ def save_filament(conn, payload, identity=None):
         )
     elif data["location_slot"] is not None:
         raise ValueError("Vælg en placering til slottet.")
-    from .materials import find_material
-
-    if (
-        old
-        and "material_subtype" not in payload
-        and data["material"] == old["material"]
-    ):
-        data["material_subtype"] = old["material_subtype"]
-    for field in ("material", "material_subtype"):
-        if (old and data[field] == old[field]) or (
-            field == "material_subtype" and not data[field]
+    if catalog_id is None:
+        if (
+            old
+            and "material_subtype" not in payload
+            and data["material"] == old["material"]
         ):
-            continue
-        name = find_material(conn, data[field], subtype=field == "material_subtype")
-        if name is None:
-            raise ValueError(
-                "Vælg en materialetype eller undertype fra Administration."
-            )
-        data[field] = name
+            data["material_subtype"] = old["material_subtype"]
+        for field in ("material", "material_subtype"):
+            if (old and data[field] == old[field]) or (
+                field == "material_subtype" and not data[field]
+            ):
+                continue
+            name = find_material(conn, data[field], subtype=field == "material_subtype")
+            if name is None:
+                raise ValueError(
+                    "Vælg en materialetype eller undertype fra Administration."
+                )
+            data[field] = name
     # SQL identifiers come from validated field names; all user values are parameters.
     keys = sorted(data)
     if creating:

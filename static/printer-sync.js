@@ -107,6 +107,7 @@ function renderComparison(rows) {
         <small>${th('printer.sync.inventory')}: ${esc(row.inventory_material || t('printer.unavailable'))} · ${swatch(row.expected_color)}</small>
         <small>${th('printer.sync.reported')}: ${esc(row.reported_material || t('printer.unavailable'))} · ${swatch(row.reported_color)}</small>
         ${materialDiffers ? `<small class="printer-sync-warning">${th('printer.sync.material_warning')}</small>` : ''}
+        ${row.catalog_linked && !verified ? `<small>${th('printer.sync.catalog_color')}</small>` : ''}
         ${row.occupied === false && !verified ? `<small>${th('printer.sync.empty')}</small>` : ''}
       </span>
     </label>`;

@@ -166,6 +166,18 @@ function renderInventory() {
   $('#empty p').textContent = inventoryState.spools.length ? t("ui.proev_en_anden_soegning_eller_juster_dine_filtre_50d16c") : t("ui.tilfoej_din_foerste_spole_og_faa_overblik_over_d_0119c2");
   $('#empty-add').hidden = inventoryState.spools.length > 0;
 }
+const catalogSpoolFields = ['manufacturer','material','material_subtype','color','color_hex','transparency','product_id','product_url'];
+function populateSpoolField(form, key, value) {
+  const field = form.elements.namedItem(key);
+  if (!field) return;
+  field.value = value ?? '';
+  if (value && !field.value && (key === 'material' || key === 'material_subtype')) {
+    const option = document.createElement('option');
+    option.value = option.textContent = value;
+    field.add(option);
+    field.value = value;
+  }
+}
 let editingSpoolEtag;
 function edit(id) {
   const spool = inventoryState.spools.find(item => item.id === id);
@@ -183,18 +195,9 @@ function edit(id) {
   $('#form-error').textContent = '';
   $('#delete').hidden = !id;
   $('#modal-title').textContent = id ? t("ui.rediger_filament_0d31aa") : t("ui.tilfoej_filament_5228ff");
-  for (const [key, value] of Object.entries(spool ?? {})) {
-    const field = form.elements.namedItem(key);
-    if (field) field.value = value;
-  }
+  for (const [key, value] of Object.entries(spool ?? {})) populateSpoolField(form, key, value);
   form.elements.catalog_id.value = spool?.catalog_id || '';
-  lockCatalogProduct(form);
-  if (spool?.material && !form.elements.material.value) {
-    const option = document.createElement('option');
-    option.value = option.textContent = spool.material;
-    form.elements.material.add(option);
-    form.elements.material.value = spool.material;
-  }
+  showCatalogProduct(form, spool?.catalog_product);
   $('#spool-editor-summary').hidden = !spool;
   if (spool) {
     const stock = th('spool_editor.remaining', {remaining:number(spool.remaining), weight:number(spool.weight)});
@@ -208,26 +211,26 @@ function edit(id) {
   populateLocations(id);
   $('#editor').showModal();
 }
-function lockCatalogProduct(form) {
-  const linked = Boolean(form.elements.catalog_id.value);
-  form.elements.product_id.readOnly = linked;
-  form.elements.product_url.readOnly = linked;
-  $('#spool-catalog-link').hidden = !linked;
+function showCatalogProduct(form, product) {
+  const identity = form.elements.catalog_id.value;
+  for (const key of catalogSpoolFields) {
+    const field = form.elements[key];
+    if (['material','material_subtype','color_hex','transparency'].includes(key)) field.disabled = Boolean(identity);
+    else field.readOnly = Boolean(identity);
+  }
+  $('#spool-catalog-summary').hidden = !identity;
+  if (!identity) return;
+  $('#spool-catalog-name').textContent = [product?.product, product?.color_name].filter(Boolean).join(' · ') || identity;
+  $('#spool-catalog-variant').textContent = `RFID ${identity}`;
+  $('#spool-catalog-link').href = `#catalog/${encodeURIComponent(identity)}`;
 }
 function createCatalogSpool(variant) {
   edit();
   const form = $('#form');
-  const hex = variant.color_hexes[0];
-  const materials = inventoryState.materialTypes;
   const values = {
+    ...variant.spool_fields,
     catalog_id: variant.id,
     name: [variant.product, variant.color_name].filter(Boolean).join(' · ') || variant.id,
-    manufacturer: 'Bambu Lab',
-    material: [variant.product, variant.material].map(value =>
-      materials.find(name => value && materialKey(name) === materialKey(value))).find(Boolean) || '',
-    color: variant.color_name || '',
-    color_hex: '#' + hex.slice(0, 6),
-    transparency: hex.slice(6).toUpperCase() === 'FF' ? 'opaque' : 'transparent',
     product_id: variant.sku,
     product_url: variant.product_url,
   };
@@ -235,8 +238,8 @@ function createCatalogSpool(variant) {
     values.weight = variant.weight;
     values.remaining = variant.weight;
   }
-  for (const [key, value] of Object.entries(values)) form.elements[key].value = value;
-  lockCatalogProduct(form);
+  for (const [key, value] of Object.entries(values)) populateSpoolField(form, key, value);
+  showCatalogProduct(form, variant);
 }
 function addMore(id) {
   const source = inventoryState.spools.find(s => s.id === id);
@@ -244,16 +247,16 @@ function addMore(id) {
   edit();
   const form = $('#form');
   for (const key of ['catalog_id','name','manufacturer','material','material_subtype','color','color_hex','transparency','product_id','product_url','purchase_format','weight','diameter','price','nozzle_temp','bed_temp']) {
-    if (form.elements.namedItem(key)) form.elements.namedItem(key).value = source[key] ?? '';
+    populateSpoolField(form, key, source[key]);
   }
-  form.elements.material.value = inventoryState.materialTypes.find(
+  if (!source.catalog_id) form.elements.material.value = inventoryState.materialTypes.find(
     name => materialKey(name) === materialKey(source.material)
   ) ?? '';
   form.elements.remaining.value = source.weight;
   const today = new Date();
   form.elements.purchase_date.value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   $('#modal-title').textContent = t("ui.tilfoej_flere_af_samme_filament_170c70");
-  lockCatalogProduct(form);
+  showCatalogProduct(form, source.catalog_product);
   form.elements.quantity.focus();
 }
 async function handleSpoolLink() {
@@ -313,6 +316,7 @@ function initInventory() {
     data.price = form.elements.price.value;
     data.manually_in_use = $('#spool-manually-in-use').checked;
     delete data.id;
+    if (data.catalog_id) for (const key of catalogSpoolFields) delete data[key];
     const selected = $('#location-picker').value;
     [data.location_id, data.location_slot] = selected ? selected.split(':').map(value => value === '' ? null : Number(value)) : [null, null];
     const headers = {'Content-Type': 'application/json'};

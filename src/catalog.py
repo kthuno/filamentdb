@@ -94,6 +94,41 @@ def parse_catalog(rows):
     return variants
 
 
+def catalog_spool_fields(metadata):
+    material = metadata["material"] or metadata["product"] or "Unknown"
+    product = metadata["product"] or ""
+    prefix = material + " "
+    subtype = (
+        product[len(prefix) :]
+        if product.startswith(prefix)
+        else ("" if product == material else product)
+    )
+    color = metadata["color_hexes"][0].upper()
+    return {
+        "manufacturer": "Bambu Lab",
+        "material": material,
+        "material_subtype": subtype[:100],
+        "color": metadata["color_name"] or "",
+        "color_hex": "#" + color[:6],
+        "transparency": "opaque" if color[6:] == "FF" else "transparent",
+    }
+
+
+def sync_catalog_spools(conn):
+    """Keep the spool fields used by inventory queries in sync with catalog metadata."""
+    rows = conn.execute("""SELECT f.*,c.metadata AS catalog_metadata
+        FROM filaments f JOIN filament_catalog c ON c.id=f.catalog_id""").fetchall()
+    for row in rows:
+        fields = catalog_spool_fields(json.loads(row["catalog_metadata"]))
+        if any(row[key] != value for key, value in fields.items()):
+            # Field names are fixed by catalog_spool_fields.
+            assignments = ", ".join(key + "=?" for key in fields)
+            conn.execute(
+                f"UPDATE filaments SET {assignments} WHERE id=?",
+                [*fields.values(), row["id"]],
+            )
+
+
 def replace_catalog(conn, variants):
     stamp = datetime.now(UTC).isoformat(timespec="seconds")
     known = {row["id"] for row in conn.execute("SELECT id FROM filament_catalog")}
@@ -116,6 +151,8 @@ def replace_catalog(conn, variants):
         ],
     )
 
+    sync_catalog_spools(conn)
+
 
 def catalog_groups(conn):
     groups = defaultdict(list)
@@ -136,6 +173,7 @@ def catalog_groups(conn):
         groups[key].append(variant)
     for variants in groups.values():
         card = variants[0].copy()
+        card["spool_fields"] = catalog_spool_fields(card)
         urls = {
             variant["product_url"] for variant in variants if variant["product_url"]
         }
@@ -150,10 +188,9 @@ def catalog_groups(conn):
 
 
 def spool_rows(conn):
-    shared_urls = {
-        identity: group["product_url"]
+    by_alias = {
+        identity: group
         for group in catalog_groups(conn)
-        if not group["link_conflict"]
         for identity in group["aliases"]
     }
     for (
@@ -163,7 +200,10 @@ def spool_rows(conn):
         row = dict(record)
         sku = row.pop("shared_sku")
         url = row.pop("shared_url")
-        yield row, sku, shared_urls.get(row["catalog_id"], url)
+        group = by_alias.get(row["catalog_id"])
+        if group and not group["link_conflict"]:
+            url = group["product_url"]
+        yield row, sku, url, group
 
 
 def shared_product(row, sku, url):
@@ -182,7 +222,7 @@ def catalog_overview(conn):
         if variant["active"] and variant["sku"]:
             by_sku[variant["sku"]].append(variant["id"])
     unmatched = []
-    for row in conn.execute("""SELECT id,name,manufacturer,product_id,product_url,catalog_id,archived,label_token
+    for row in conn.execute("""SELECT id,name,manufacturer,product_id,product_url,catalog_id,archived,label_token,remaining
         FROM filaments ORDER BY id DESC"""):
         spool = dict(row)
         if spool["catalog_id"] in by_id:
@@ -263,3 +303,4 @@ def attach_spools(conn, payload):
             "UPDATE filaments SET catalog_id=?, product_id='', product_url='' WHERE id=?",
             [(alias, row["id"]) for alias, row in rows],
         )
+    sync_catalog_spools(conn)

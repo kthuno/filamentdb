@@ -25,7 +25,7 @@ async function switchView() {
   }
   const pages = ['dashboard','printer','archive','catalog','usage','projects','files','knowledge','locations','qr-labels','admin'];
   const spoolRoute = hash.startsWith('#spool/') || hash.startsWith('#edit-spool/');
-  const selected = hash === '#admin' || hash.startsWith('#admin/') ? 'admin' : hash === '#files' || hash.startsWith('#files/') ? 'files' : hash === '#knowledge' || hash.startsWith('#knowledge/') ? 'knowledge' : pages.find(page => hash === '#'+page) || (spoolRoute || hash === '#cards' ? 'archive' : 'dashboard');
+  const selected = hash === '#admin' || hash.startsWith('#admin/') ? 'admin' : hash === '#files' || hash.startsWith('#files/') ? 'files' : hash.startsWith('#catalog/') ? 'catalog' : hash === '#knowledge' || hash.startsWith('#knowledge/') ? 'knowledge' : pages.find(page => hash === '#'+page) || (spoolRoute || hash === '#cards' ? 'archive' : 'dashboard');
   if (!spoolRoute) resetSpoolLink();
   for (const page of pages) {
     const active = page === selected;
@@ -50,7 +50,7 @@ async function switchView() {
     ]);
     if(window.location.hash===hash)openAdministrationSection(hash);
   } else if (selected === 'catalog') {
-    await loadCatalog();
+    await loadCatalog(hash.startsWith('#catalog/') ? hash.slice(9) : '');
   } else if (selected === 'knowledge') {
     await showKnowledgeRoute();
   } else if (selected === 'files') {
